@@ -15,7 +15,11 @@
           version = "0.3.0";
           src = ./.;
           subPackages = [ "cmd/go-hotspot" ];
-          vendorHash = "sha256-14YXgHlo/pbOG5G30KxpHOU1DrtYmsGVhhYCoszxgq0=";
+          # Refreshed 2026-11-26: the previous value stopped reproducing
+          # under the flake's own locked nixpkgs (the go.sum closure moved),
+          # so `nix build .` failed on a specified/got mismatch before the
+          # CLI could be consumed by the overview code-risk dashboard.
+          vendorHash = "sha256-gxpziPVF/3gbHvTMhul/6X1zsr3Q04yH455WuUbOv/U=";
           env = {
             CGO_ENABLED = 0;
             GOEXPERIMENT = "jsonv2";
