@@ -187,6 +187,31 @@ func TestScoreMaxNormalized(t *testing.T) {
 	}
 }
 
+func TestScoreZeroChurnFileDoesNotSetScale(t *testing.T) {
+	// A pure rename leaves churn 0; however complex, it must not define the
+	// complexity maximum and squash every real hotspot.
+	history := makeHistory(map[string]*git.FileChurn{
+		"bundle.js": {Path: "bundle.js", Commits: 1, Weighted: 0},
+		"hot.go":    {Path: "hot.go", Commits: 10, Weighted: 100},
+		"warm.go":   {Path: "warm.go", Commits: 5, Weighted: 50},
+	})
+	cx := map[string]complexity.FileComplexity{
+		"bundle.js": {Cyclomatic: 20000},
+		"hot.go":    {Cyclomatic: 20},
+		"warm.go":   {Cyclomatic: 10},
+	}
+
+	results := Score(history, cx, ScoreOptions{})
+
+	want := map[string]float64{"bundle.js": 0, "hot.go": 1, "warm.go": 0.25}
+
+	for _, r := range results {
+		if diff := r.Hotspot - want[r.Path]; diff > 1e-9 || diff < -1e-9 {
+			t.Errorf("%s hotspot = %.6f, want %.6f", r.Path, r.Hotspot, want[r.Path])
+		}
+	}
+}
+
 func TestScoreRankingMatchesSumNormalization(t *testing.T) {
 	// Max-normalization is a positive constant times sum-normalization, so
 	// the order must not change relative to the previous formula.

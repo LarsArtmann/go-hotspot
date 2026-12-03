@@ -167,8 +167,9 @@ func lessByOrder(a, b Result, order SortOrder) (bool, bool) {
 }
 
 // Score combines git history and complexity analysis into ranked hotspot results.
-// Both dimensions are normalized by their maximum across the analyzed files, so
-// the top of each dimension is 1.0 and a file's hotspot is its share of both.
+// Both dimensions are normalized by their maximum across the analyzed files
+// that have both complexity and churn, so the top of each dimension is 1.0 and
+// a file's hotspot is its share of both.
 // The scale does not shrink when more files are analyzed, which keeps absolute
 // thresholds (--fail-above, --fail-risk) meaningful across project sizes.
 // Recency is applied once, by the churn metric (--recency half-life).
@@ -201,8 +202,13 @@ func Score(
 		}
 		results = append(results, r)
 
-		maxComplexity = max(maxComplexity, complexityValue(r, opts.Complexity))
-		maxChurn = max(maxChurn, churnValue(r, opts.Churn))
+		// Only files with both complexity and churn can set the scale: a
+		// branch-free bundle or a pure rename (zero churn) must not squash
+		// every other score.
+		if complexityValue(r, opts.Complexity) > 0 && churnValue(r, opts.Churn) > 0 {
+			maxComplexity = max(maxComplexity, complexityValue(r, opts.Complexity))
+			maxChurn = max(maxChurn, churnValue(r, opts.Churn))
+		}
 	}
 
 	for i := range results {

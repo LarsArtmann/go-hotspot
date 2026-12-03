@@ -2,8 +2,11 @@
 //
 // The ranked table answers "where is the risk?"; the insights here answer
 // "so what should I do about it?". Every rule is computed within the current
-// result set (no absolute thresholds), mirrors the relative methodology of
-// RiskBand, and always pairs its observation with a recommended action.
+// result set, so the findings scale with the project: rules that compare
+// files against each other use the set's quartiles (see quartileMinFiles),
+// while the churn-share and trivial-complexity rules use fixed share and
+// complexity cut-offs. Every insight pairs its observation with a
+// recommended action.
 
 package hotspot
 
@@ -114,8 +117,13 @@ func Insights(results []Result, couplings []CouplingPair, now time.Time) []Insig
 	return insights
 }
 
-// concentrationInsight reports what share of total churn the top 5% of files
-// (minimum 3) account for — the Pareto core of the methodology.
+// concentrationTopFiles is the fixed number of top-churn files whose share
+// of total churn the concentration insight reports. A fixed count keeps the
+// statistic size-independent; a percentage would grow with the repository.
+const concentrationTopFiles = 10
+
+// concentrationInsight reports what share of total churn the ten most
+// churned files account for — the Pareto core of the methodology.
 func concentrationInsight(results []Result) []Insight {
 	if len(results) < 3 {
 		return nil
@@ -131,8 +139,7 @@ func concentrationInsight(results []Result) []Insight {
 		return ranked[i].Path < ranked[j].Path
 	})
 
-	topN := max(len(ranked)*5/100, 3)
-	topN = min(topN, len(ranked))
+	topN := min(concentrationTopFiles, len(ranked))
 
 	var total, top float64
 
