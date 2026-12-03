@@ -98,8 +98,13 @@ func TestInsightsConcentrationHighShare(t *testing.T) {
 		t.Errorf("severity = %q, want %q for ~93%% share", found.Severity, SeverityHigh)
 	}
 
-	if len(found.Files) != 3 {
-		t.Errorf("files = %v, want the 3 dominant files", found.Files)
+	// The set is ranked by hotspot; the ten leading files are named.
+	if len(found.Files) != concentrationTopFiles {
+		t.Errorf("files = %v, want the %d leading files", found.Files, concentrationTopFiles)
+	}
+
+	if found.Files[0][:3] != "hot" {
+		t.Errorf("first file = %q, want a dominant file", found.Files[0])
 	}
 }
 
