@@ -26,6 +26,7 @@
       "indentation": 120,
       "last_touch": "—",
       "hotspot": 0.085,
+      "risk": "critical",
       "trend_factor": 1
     },
     {
@@ -45,7 +46,8 @@
       "indentation": 20,
       "last_touch": "—",
       "hotspot": 0.012,
-      "trend_factor": 0.5
+      "risk": "medium",
+      "trend_factor": 1
     }
   ],
   "couplings": [

@@ -273,7 +273,7 @@ func renderTable(w io.Writer, results []hotspot.Result) error {
 	}
 
 	for i, r := range results {
-		risk := hotspot.RiskBand(r.Hotspot, maxScore, r.TrendFactor)
+		risk := hotspot.RiskBand(r.Hotspot, maxScore)
 
 		row := fmt.Sprintf("%d\t%s\t%s\t%d\t%d\t%s\t%d\t%d\t%s\t%s\t%s\n",
 			i+1, truncPath(r.Path, 45), r.Language,
@@ -308,7 +308,7 @@ func renderMarkdown(w io.Writer, results []hotspot.Result) error {
 	b.WriteString("|--:|:--|:--|--:|--:|--:|--:|--:|--:|:--|\n")
 
 	for i, r := range results {
-		risk := hotspot.RiskBand(r.Hotspot, maxScore, r.TrendFactor)
+		risk := hotspot.RiskBand(r.Hotspot, maxScore)
 		fmt.Fprintf(&b, "| %d | `%s` | %s | %d | %d | %s | %d | %d | %s | %s |\n",
 			i+1, r.Path, r.Language, r.Commits, r.Churn, fmtAuthors(r.AuthorNames),
 			r.Cyclomatic, r.SLOC, fmtScoreRel(r.Hotspot, maxScore), risk)
@@ -339,10 +339,13 @@ func renderCSV(w io.Writer, results []hotspot.Result) error {
 			"indentation",
 			"last_touch",
 			"hotspot",
+			"risk",
 		},
 	); err != nil {
 		return err
 	}
+
+	maxScore := hotspot.MaxHotspot(results)
 
 	for _, r := range results {
 		if err := cw.Write([]string{
@@ -359,6 +362,7 @@ func renderCSV(w io.Writer, results []hotspot.Result) error {
 			strconv.Itoa(r.Indentation),
 			lastTouch(r.LastTouch),
 			strconv.FormatFloat(r.Hotspot, 'f', 6, 64),
+			hotspot.RiskBand(r.Hotspot, maxScore),
 		}); err != nil {
 			return err
 		}
@@ -613,7 +617,10 @@ type jsonHotspot struct {
 	Indentation int      `json:"indentation"`
 	LastTouch   string   `json:"last_touch,omitempty"`
 	Hotspot     float64  `json:"hotspot"`
-	TrendFactor float64  `json:"trend_factor"`
+	Risk        string   `json:"risk"`
+	// TrendFactor is always 1 since the churn trend factor was removed from
+	// the score; the field stays so schema-1 consumers keep decoding.
+	TrendFactor float64 `json:"trend_factor"`
 }
 
 type jsonCoupling struct {
@@ -667,6 +674,9 @@ func renderJSON(
 	rep.Summary.HalfLifeDays = summary.HalfLifeDays
 
 	rep.Hotspots = make([]jsonHotspot, 0, len(results))
+
+	maxScore := hotspot.MaxHotspot(results)
+
 	for _, r := range results {
 		rep.Hotspots = append(rep.Hotspots, jsonHotspot{
 			Path: r.Path, Language: r.Language, Commits: r.Commits,
@@ -677,7 +687,8 @@ func renderJSON(
 			Indentation: r.Indentation,
 			LastTouch:   lastTouch(r.LastTouch),
 			Hotspot:     r.Hotspot,
-			TrendFactor: r.TrendFactor,
+			Risk:        hotspot.RiskBand(r.Hotspot, maxScore),
+			TrendFactor: 1,
 		})
 	}
 

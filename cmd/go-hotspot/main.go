@@ -62,6 +62,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 	paths := fs.String("paths", "", "comma-separated path prefixes to include (default: all)")
 	noCoupling := fs.Bool("no-coupling", false, "skip temporal coupling analysis")
 	couplingMinShared := fs.Int("coupling-min-shared", 5, "minimum shared commits for temporal coupling")
+	couplingMinRevs := fs.Int("coupling-min-revs", 5, "minimum commits per file to count for temporal coupling")
 	couplingMinDegree := fs.Float64("coupling-min-degree", 30, "minimum coupling degree (%)")
 	sortOrder := fs.String("sort", "hotspot", "sort order: hotspot|stable|churn|commits|complexity|age")
 	output := fs.String("output", "", "write report to file instead of stdout")
@@ -100,7 +101,16 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 		return apierrors.CLIUsage(err.Error())
 	}
 
-	if err := setupInvocation(fs, *format, *sortOrder, *complexityMetric, *churnMetric, *failRisk, output); err != nil {
+	if err := setupInvocation(
+		ctx,
+		fs,
+		*format,
+		*sortOrder,
+		*complexityMetric,
+		*churnMetric,
+		*failRisk,
+		output,
+	); err != nil {
 		return err //nolint:erraudit // setupInvocation classifies via apierrors
 	}
 
@@ -138,10 +148,18 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 		prefixes:         splitCSV(*paths),
 	}
 
+	pruneHistory(history, *minCommits, *author)
+
 	complexities, analysisWarnings := analyzeFiles(history, filter, errOut, *verbose)
 
 	if analysisWarnings > 0 {
 		fmt.Fprintf(errOut, "go-hotspot: %d file(s) skipped due to analysis errors\n", analysisWarnings)
+	}
+
+	if history.TotalCommits == 0 {
+		return apierrors.GitNoCommits(
+			errors.New("no commits in the selected window"),
+		) //nolint:erraudit // already a typed error
 	}
 
 	// 3. Score hotspots.
@@ -149,7 +167,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 		Complexity: parseComplexityMetric(*complexityMetric),
 		Churn:      parseChurnMetric(*churnMetric),
 	}
-	results := hotspot.Score(history, complexities, scoreOpts, now)
+	results := hotspot.Score(history, complexities, scoreOpts)
 
 	// 4. Sort results by the selected order.
 	hotspot.Sort(results, hotspot.ParseSortOrder(*sortOrder), now)
@@ -159,12 +177,10 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 	if !*noCoupling {
 		couplings = hotspot.Coupling(history, hotspot.CouplingOptions{
 			MinSharedCommits: *couplingMinShared,
+			MinRevs:          *couplingMinRevs,
 			MinDegree:        *couplingMinDegree,
 		})
 	}
-
-	// 5. Filter by min-commits and author.
-	results = filterResults(results, *minCommits, *author)
 
 	// 6. Render report.
 	summary := report.Summary{
@@ -186,8 +202,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 	}
 
 	// Actionable insights: derived from the scored results and coupling pairs
-	// unless explicitly suppressed. The trendFactor argument is not needed
-	// here — Insights works on the already-trend-adjusted results.
+	// unless explicitly suppressed.
 	var insights []hotspot.Insight
 	if !*noInsights {
 		insights = hotspot.Insights(results, couplings, now)
@@ -231,6 +246,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 // and enum-flag validation. It may chdir the process, so ordering here is
 // load-bearing.
 func setupInvocation(
+	ctx context.Context,
 	fs *flag.FlagSet,
 	format, sortOrder, complexityMetric, churnMetric, failRisk string,
 	output *string,
@@ -258,10 +274,8 @@ func setupInvocation(
 		*output = abs
 	}
 
-	if target != "." {
-		if err := enterTarget(target); err != nil {
-			return err //nolint:erraudit // enterTarget classifies via apierrors.CLIUsage
-		}
+	if err := enterTarget(ctx, target); err != nil {
+		return err //nolint:erraudit // enterTarget classifies via typed apierrors
 	}
 
 	// Reject unknown enum values before any analysis: a silent fallback to
@@ -270,9 +284,11 @@ func setupInvocation(
 }
 
 // enterTarget validates the positional target directory and switches the
-// process into it, so the git collector and complexity analyzer operate on the
-// requested repository instead of the caller's working directory.
-func enterTarget(target string) error {
+// process into the repository root that owns it. git reports paths relative
+// to the working-tree root, so the complexity analyzer must read them from
+// there; entering the root (not the target) makes a run from a subdirectory
+// equivalent to a run from the root.
+func enterTarget(ctx context.Context, target string) error {
 	info, statErr := os.Stat(target)
 	if statErr != nil {
 		return apierrors.CLIUsage(fmt.Sprintf("target directory %q is not accessible: %v", target, statErr))
@@ -282,11 +298,46 @@ func enterTarget(target string) error {
 		return apierrors.CLIUsage(fmt.Sprintf("target %q is not a directory", target))
 	}
 
-	if chdirErr := os.Chdir(target); chdirErr != nil {
-		return apierrors.CLIUsage(fmt.Sprintf("cannot enter target directory %q: %v", target, chdirErr))
+	root, err := git.Root(ctx, target)
+	if err != nil {
+		return err //nolint:erraudit // git.Root already classifies via classifyGitError
+	}
+
+	if chdirErr := os.Chdir(root); chdirErr != nil {
+		return apierrors.CLIUsage(fmt.Sprintf("cannot enter repository root %q: %v", root, chdirErr))
 	}
 
 	return nil
+}
+
+// pruneHistory drops files that miss --min-commits or --author before any
+// score or coupling is computed, so both tables describe the same file set
+// and scores are normalized over exactly the reported files.
+func pruneHistory(history *git.History, minCommits int, author string) {
+	if minCommits == 0 && author == "" {
+		return
+	}
+
+	for path, fc := range history.Files {
+		if minCommits > 0 && fc.Commits < minCommits {
+			delete(history.Files, path)
+
+			continue
+		}
+
+		if author != "" && !hasAuthor(authorNames(fc.Authors), author) {
+			delete(history.Files, path)
+		}
+	}
+}
+
+func authorNames(authors map[string]struct{}) []string {
+	names := make([]string, 0, len(authors))
+	for name := range authors {
+		names = append(names, name)
+	}
+
+	return names
 }
 
 // analyzeFiles runs complexity analysis on each surviving file in history,
@@ -341,29 +392,6 @@ func analyzeFiles(
 	}
 
 	return complexities, warnings
-}
-
-// filterResults removes results that don't meet the minimum commit count
-// or don't include the specified author.
-func filterResults(results []hotspot.Result, minCommits int, author string) []hotspot.Result {
-	if minCommits == 0 && author == "" {
-		return results
-	}
-
-	filtered := results[:0]
-	for _, result := range results {
-		if minCommits > 0 && result.Commits < minCommits {
-			continue
-		}
-
-		if author != "" && !hasAuthor(result.AuthorNames, author) {
-			continue
-		}
-
-		filtered = append(filtered, result)
-	}
-
-	return filtered
 }
 
 // renderReport renders the hotspot report, optionally to a file instead of stdout.
@@ -645,17 +673,15 @@ func resolveSince(ctx context.Context, since, sinceVersion string) (string, erro
 	return resolved, nil
 }
 
-// --fail-risk band thresholds. Selected empirically against small-to-medium
-// Go repos (5k–500k LOC, 100–10k commits): each band represents the maximum
-// normalized hotspot score above which the project should fail CI. Tied to
-// the absolute hotspot score (not a percentage of the worst file), so the
-// same threshold works across projects of any size. NOT derived from
-// hotspot.RiskBand percentages — those are RELATIVE; these are ABSOLUTE.
+// --fail-risk band thresholds on the max-normalized hotspot scale (1.0 = the
+// file topping both complexity and churn). Absolute, so the same threshold
+// works across project sizes. NOT derived from hotspot.RiskBand percentages —
+// those are RELATIVE to the worst file of one run; these are ABSOLUTE.
 const (
-	failRiskCritical = 0.15
-	failRiskHigh     = 0.08
-	failRiskMedium   = 0.03
-	failRiskLow      = 0.01
+	failRiskCritical = 0.66
+	failRiskHigh     = 0.33
+	failRiskMedium   = 0.10
+	failRiskLow      = 0.03
 )
 
 func parseFailRisk(risk string) float64 {

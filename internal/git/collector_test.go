@@ -110,9 +110,9 @@ func TestApplyNumStatLine(t *testing.T) {
 	date := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC)
 
-	applyNumStatLine("10\t2\tmetaengine/store.go", files, "Alice", date, 0, now)
-	applyNumStatLine("5\t1\tmetaengine/store.go", files, "Bob", date.Add(48*time.Hour), 0, now)
-	applyNumStatLine("3\t0\tcmd/main.go", files, "Alice", date, 0, now)
+	applyNumStatLine("10\t2\tmetaengine/store.go", files, "Alice", date, 0, now, newPathResolver())
+	applyNumStatLine("5\t1\tmetaengine/store.go", files, "Bob", date.Add(48*time.Hour), 0, now, newPathResolver())
+	applyNumStatLine("3\t0\tcmd/main.go", files, "Alice", date, 0, now, newPathResolver())
 
 	s := files["metaengine/store.go"]
 	if s == nil {
@@ -151,7 +151,15 @@ func TestParseNumStatCoupling(t *testing.T) {
 	h := &History{Files: make(map[string]*FileChurn)}
 
 	now := time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC)
-	if err := parseNumStat(context.Background(), strings.NewReader(input), h, 0, now, nil); err != nil {
+	if err := parseNumStat(
+		context.Background(),
+		strings.NewReader(input),
+		h,
+		0,
+		now,
+		nil,
+		newPathResolver(),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -163,9 +171,18 @@ func TestParseNumStatCoupling(t *testing.T) {
 	if store == nil {
 		t.Fatal("missing store.go")
 	}
-	// store.go and engine.go changed together in 2 commits.
-	if store.CommitsWith["metaengine/engine.go"] != 2 {
-		t.Errorf("coupling store→engine = %d, want 2", store.CommitsWith["metaengine/engine.go"])
+	// store.go and engine.go changed together in 2 commits; the pair is
+	// stored once, under the lexicographically smaller path.
+	if store.CommitsWith["metaengine/engine.go"] != 0 {
+		t.Errorf("store.go holds the pair; found %d", store.CommitsWith["metaengine/engine.go"])
+	}
+
+	if engine := h.Files["metaengine/engine.go"]; engine == nil || engine.CommitsWith["metaengine/store.go"] != 2 {
+		t.Errorf("coupling engine→store = %d, want 2", engine.CommitsWith["metaengine/store.go"])
+	}
+
+	if store.CouplingRevs != 2 || h.Files["cmd/main.go"].CouplingRevs != 1 {
+		t.Errorf("CouplingRevs store=%d main=%d, want 2 and 1", store.CouplingRevs, h.Files["cmd/main.go"].CouplingRevs)
 	}
 	// store.go and main.go never co-changed.
 	if store.CommitsWith["cmd/main.go"] != 0 {
@@ -198,7 +215,15 @@ func TestParseNumStatAuthorTracking(t *testing.T) {
 	h := &History{Files: make(map[string]*FileChurn)}
 
 	now := time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC)
-	if err := parseNumStat(context.Background(), strings.NewReader(input), h, 0, now, nil); err != nil {
+	if err := parseNumStat(
+		context.Background(),
+		strings.NewReader(input),
+		h,
+		0,
+		now,
+		nil,
+		newPathResolver(),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -236,7 +261,15 @@ func TestParseNumStatMaxChangesetGuard(t *testing.T) {
 	h := &History{Files: make(map[string]*FileChurn)}
 
 	now := time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC)
-	if err := parseNumStat(context.Background(), strings.NewReader(input), h, 0, now, nil); err != nil {
+	if err := parseNumStat(
+		context.Background(),
+		strings.NewReader(input),
+		h,
+		0,
+		now,
+		nil,
+		newPathResolver(),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -268,7 +301,15 @@ func TestParseNumStatCouplingBoundaryAt30Files(t *testing.T) {
 	h := &History{Files: make(map[string]*FileChurn)}
 
 	now := time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC)
-	if err := parseNumStat(context.Background(), strings.NewReader(input), h, 0, now, nil); err != nil {
+	if err := parseNumStat(
+		context.Background(),
+		strings.NewReader(input),
+		h,
+		0,
+		now,
+		nil,
+		newPathResolver(),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -417,7 +458,15 @@ func BenchmarkParseNumStat(b *testing.B) {
 
 	for range b.N {
 		h := &History{Files: make(map[string]*FileChurn)}
-		if err := parseNumStat(context.Background(), strings.NewReader(input), h, 180, now, nil); err != nil {
+		if err := parseNumStat(
+			context.Background(),
+			strings.NewReader(input),
+			h,
+			180,
+			now,
+			nil,
+			newPathResolver(),
+		); err != nil {
 			b.Fatal(err)
 		}
 	}

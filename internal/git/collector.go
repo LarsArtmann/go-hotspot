@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -34,7 +35,12 @@ type FileChurn struct {
 	LastTouch  time.Time
 	// CommitsWith tracks which other files were touched in the same commits,
 	// for temporal coupling analysis. Maps co-changed file path → count.
+	// Only pairs below the mega-commit guard are recorded, once per pair
+	// (in the file with the lexicographically smaller path).
 	CommitsWith map[string]int
+	// CouplingRevs counts the commits that took part in coupling analysis;
+	// mega-commits are excluded from numerator and denominator alike.
+	CouplingRevs int
 }
 
 // Churn returns raw lines added plus lines deleted.
@@ -73,9 +79,13 @@ func Collect(ctx context.Context, opts Options, now time.Time) (*History, error)
 	// ExcludeMessage can drop machine-cadence commits at parse time.
 	// parseCommitMarker splits with SplitN(..., 4), so pipes inside subjects
 	// stay intact.
+	// core.quotePath=false keeps non-ASCII paths readable; the few paths git
+	// still quotes are unquoted by unquotePath. %aN is the mailmap-resolved
+	// author name, so one person committing under two names counts once.
 	args := []string{
+		"-c", "core.quotePath=false",
 		"log", "--numstat", "--no-merges", "-M",
-		"--pretty=tformat:" + commitPrefix + "%H|%aI|%an|%s",
+		"--pretty=tformat:" + commitPrefix + "%H|%aI|%aN|%s",
 	}
 	if opts.Since != "" {
 		args = append(args, "--since="+opts.Since)
@@ -90,6 +100,7 @@ func Collect(ctx context.Context, opts Options, now time.Time) (*History, error)
 	}
 
 	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 
 	var stderr bytes.Buffer
 
@@ -105,7 +116,11 @@ func Collect(ctx context.Context, opts Options, now time.Time) (*History, error)
 	}
 
 	h := &History{Files: make(map[string]*FileChurn)}
-	if err := parseNumStat(ctx, stdout, h, opts.HalfLifeDay, now, opts.ExcludeMessage); err != nil {
+	// History arrives newest first, so a rename teaches the resolver an alias
+	// before the older commits that still use the pre-rename path appear.
+	paths := newPathResolver()
+
+	if err := parseNumStat(ctx, stdout, h, opts.HalfLifeDay, now, opts.ExcludeMessage, paths); err != nil {
 		if waitErr := cmd.Wait(); waitErr != nil {
 			return nil, classifyGitError(waitErr, stderr.String())
 		}
@@ -130,6 +145,7 @@ func parseNumStat(
 	halfLife float64,
 	now time.Time,
 	exclude *regexp.Regexp,
+	paths *pathResolver,
 ) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 1<<16), 1<<20)
@@ -178,7 +194,7 @@ func parseNumStat(
 		case curExcluded:
 			// numstat rows of an excluded commit: drop them
 		default:
-			file := applyNumStatLine(line, h.Files, curAuthor, curDate, halfLife, now)
+			file := applyNumStatLine(line, h.Files, curAuthor, curDate, halfLife, now, paths)
 			if file != "" {
 				changedInCommit = append(changedInCommit, file)
 			}
@@ -196,30 +212,42 @@ func parseNumStat(
 	return nil
 }
 
-// flushCoupling records co-change counts for one commit's files. Mega-commits
-// (mass renames, formatting sweeps — more than maxCouplingFiles files) are
-// excluded from coupling analysis entirely: their co-change signal is noise.
-func flushCoupling(files map[string]*FileChurn, changed []string) {
-	// maxCouplingFiles excludes mega-commits from coupling analysis.
-	// Large changesets (mass renames, formatting sweeps) create noise.
-	const maxCouplingFiles = 30
+// maxCouplingFiles excludes mega-commits (mass renames, formatting sweeps)
+// from coupling analysis: their co-change signal is noise.
+const maxCouplingFiles = 30
 
+// flushCoupling records co-change counts for one commit's files. Mega-commits
+// (more than maxCouplingFiles files) are excluded from coupling analysis
+// entirely, so the revision counts used by the coupling degree only include
+// commits whose co-changes could be observed.
+func flushCoupling(files map[string]*FileChurn, changed []string) {
 	if len(changed) > maxCouplingFiles {
 		return
 	}
 
 	for _, a := range changed {
+		if fa := files[a]; fa != nil {
+			fa.CouplingRevs++
+		}
+	}
+
+	for i, a := range changed {
 		fa := files[a]
 		if fa == nil {
 			continue
 		}
 
-		for _, b := range changed {
-			if a == b {
+		for _, b := range changed[i+1:] {
+			fb := files[b]
+			if fb == nil {
 				continue
 			}
 
-			fa.CommitsWith[b]++
+			if a < b {
+				fa.CommitsWith[b]++
+			} else {
+				fb.CommitsWith[a]++
+			}
 		}
 	}
 }
@@ -308,13 +336,15 @@ func applyNumStatLine(
 	date time.Time,
 	halfLife float64,
 	now time.Time,
+	paths *pathResolver,
 ) string {
 	add, del, file, ok := splitNumStat(line)
 	if !ok {
 		return ""
 	}
 
-	file = normalizeRename(file)
+	previous, current := parseRename(unquotePath(file))
+	file = paths.noteRename(previous, current)
 
 	fc := files[file]
 	if fc == nil {
@@ -375,28 +405,108 @@ func splitNumStat(line string) (int, int, string, bool) {
 	return a, d, parts[2], true
 }
 
-// normalizeRename resolves git's rename notation to the current path.
-// Handles both brace form (prefix/{old => new}suffix) and simple form (old=>new).
-func normalizeRename(path string) string {
-	if !strings.Contains(path, "=>") {
-		return path
-	}
-	// Brace form: prefix/{old => new}suffix
-	if leftBrace := strings.Index(path, "{"); leftBrace >= 0 {
-		rest := path[leftBrace:]
-		if rightBrace := strings.Index(rest, "}"); rightBrace > 0 {
-			inner := rest[1:rightBrace]
-			if _, after, ok := strings.Cut(inner, "=>"); ok {
-				newPart := strings.TrimSpace(after)
+// Root returns the absolute working-tree root of the repository that owns dir.
+func Root(ctx context.Context, dir string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel")
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 
-				return path[:leftBrace] + newPart + path[leftBrace+rightBrace+1:]
-			}
-		}
+	var stderr bytes.Buffer
+
+	cmd.Stderr = &stderr
+
+	output, err := cmd.Output()
+	if err != nil {
+		return "", classifyGitError(err, stderr.String())
 	}
-	// Simple form: old => new
-	if _, after, ok := strings.Cut(path, "=>"); ok {
-		return strings.TrimSpace(after)
+
+	return strings.TrimSpace(string(output)), nil
+}
+
+// pathResolver maps every historical name of a file onto its newest name by
+// following rename chains (a → b → c attributes commits to a, b and c alike
+// to c). Git log is read newest first, so an alias is known before any older
+// commit that uses it shows up.
+type pathResolver struct {
+	aliases map[string]string
+}
+
+func newPathResolver() *pathResolver {
+	return &pathResolver{aliases: make(map[string]string)}
+}
+
+// maxRenameChain bounds alias following so a cyclic history cannot loop.
+const maxRenameChain = 1000
+
+// current follows the recorded aliases to the newest known name of path.
+func (r *pathResolver) current(path string) string {
+	for range maxRenameChain {
+		next, ok := r.aliases[path]
+		if !ok {
+			return path
+		}
+
+		path = next
 	}
 
 	return path
+}
+
+// noteRename remembers that previous was renamed to renamedTo (empty = no rename)
+// and returns the newest known name of the file.
+func (r *pathResolver) noteRename(previous, renamedTo string) string {
+	target := r.current(renamedTo)
+	if previous != "" && previous != target {
+		r.aliases[previous] = target
+	}
+
+	return target
+}
+
+// unquotePath removes git's C-style quoting (used for paths with quotes or
+// control characters even under core.quotePath=false).
+func unquotePath(path string) string {
+	if !strings.HasPrefix(path, `"`) {
+		return path
+	}
+
+	if unquoted, err := strconv.Unquote(path); err == nil {
+		return unquoted
+	}
+
+	return path
+}
+
+// parseRename splits git's rename notation into the pre- and post-rename
+// path. Handles both brace form (prefix/{old => new}suffix) and simple form
+// (old => new). A path without a rename yields an empty old path.
+func parseRename(path string) (string, string) {
+	if !strings.Contains(path, "=>") {
+		return "", path
+	}
+
+	// Brace form: prefix/{old => new}suffix
+	if leftBrace := strings.Index(path, "{"); leftBrace >= 0 {
+		rest := path[leftBrace:]
+
+		if rightBrace := strings.Index(rest, "}"); rightBrace > 0 {
+			inner := rest[1:rightBrace]
+
+			if before, after, ok := strings.Cut(inner, "=>"); ok {
+				return path[:leftBrace] + strings.TrimSpace(before),
+					path[:leftBrace] + strings.TrimSpace(after) + path[leftBrace+rightBrace+1:]
+			}
+		}
+	}
+
+	// Simple form: old => new
+	before, after, _ := strings.Cut(path, "=>")
+
+	return strings.TrimSpace(before), strings.TrimSpace(after)
+}
+
+// normalizeRename returns the post-rename path of a git rename notation.
+func normalizeRename(path string) string {
+	_, current := parseRename(path)
+
+	return current
 }

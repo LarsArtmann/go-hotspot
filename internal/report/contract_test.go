@@ -69,7 +69,7 @@ func TestJSONContract(t *testing.T) {
 		assertKeys(t, "hotspots["+string(rune('0'+i))+"]", hs,
 			"path", "language", "commits", "added", "deleted", "churn",
 			"weighted_churn", "authors", "author_names", "cyclomatic",
-			"sloc", "indentation", "last_touch", "hotspot", "trend_factor")
+			"sloc", "indentation", "last_touch", "hotspot", "risk", "trend_factor")
 	}
 
 	// Optional sections must be ABSENT when empty (omitempty contract): a

@@ -1,9 +1,8 @@
 // Package complexity computes source code complexity metrics.
 //
-// For Go files, it uses go/ast to compute true cyclomatic complexity with zero
-// CGo. For all other languages, it uses indentation-based complexity — the same
-// approach CodeScene uses in production, which is language-neutral and correlates
-// well with branching/looping structure.
+// Go files get true cyclomatic complexity via go/ast. Every other language
+// gets a keyword-based estimate of McCabe (decision-point keywords counted
+// per non-comment line), plus language-neutral indentation metrics.
 package complexity
 
 import (
@@ -12,6 +11,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/larsartmann/go-hotspot/internal/errors"
@@ -24,7 +24,7 @@ type FileComplexity struct {
 	SLOC        int // non-blank, non-comment source lines
 	Indentation int // total indentation units (language-neutral complexity proxy)
 	MaxDepth    int // deepest nesting level (indentation units on the most-indented line)
-	Cyclomatic  int // Go: true McCabe via go/ast; other: estimated from indentation
+	Cyclomatic  int // Go: true McCabe via go/ast; other languages: keyword-based McCabe estimate
 	Functions   []FuncComplexity
 }
 
@@ -54,7 +54,7 @@ func Analyze(path string) (FileComplexity, error) {
 
 	switch fc.Language {
 	case "Go":
-		fc.SLOC, fc.Indentation, fc.MaxDepth = countLines(lines)
+		fc.SLOC, fc.Indentation, fc.MaxDepth = countLines(lines, fc.Language)
 
 		cyc, funcs, parseErr := analyzeGo(path, data)
 		if parseErr != nil {
@@ -70,19 +70,20 @@ func Analyze(path string) (FileComplexity, error) {
 		// ~7.6x vs keyword scoring on the 2026-10-09 fleet measurement).
 		fc.SLOC, fc.Indentation, fc.MaxDepth, fc.Cyclomatic = analyzeTempl(lines)
 	default:
-		fc.SLOC, fc.Indentation, fc.MaxDepth = countLines(lines)
+		fc.SLOC, fc.Indentation, fc.MaxDepth = countLines(lines, fc.Language)
 
-		// Estimate cyclomatic from indentation: deeper nesting ≈ more branches.
-		// A reasonable heuristic: indentation / 4 + 1 (minimum complexity).
-		fc.Cyclomatic = fc.Indentation/tabWidth + 1
+		// Non-Go cyclomatic is a keyword-based estimate of McCabe: one point
+		// per branching keyword or short-circuit operator on non-comment lines.
+		fc.Cyclomatic = estimateCyclomatic(lines, fc.Language)
 	}
 
 	return fc, nil
 }
 
-// countLines returns SLOC, total indentation, and max nesting depth.
-func countLines(lines []string) (int, int, int) {
+// countLines returns SLOC, total indentation, and max nesting depth for lang.
+func countLines(lines []string, lang string) (int, int, int) {
 	var sloc, totalIndent, maxDepth int
+	blockDepth := 0
 
 	for _, raw := range lines {
 		trimmed := strings.TrimSpace(raw)
@@ -90,7 +91,12 @@ func countLines(lines []string) (int, int, int) {
 			continue
 		}
 
-		if isCommentLine(trimmed) {
+		inBlock := usesBlockComments(lang) && blockDepth > 0
+		if usesBlockComments(lang) {
+			blockDepth = nextBlockDepth(blockDepth, trimmed)
+		}
+
+		if inBlock || isCommentLine(trimmed, lang) {
 			continue
 		}
 
@@ -129,13 +135,98 @@ func leadingIndent(line string) int {
 	return n
 }
 
-// isCommentLine reports whether a trimmed line is comment-only.
-func isCommentLine(t string) bool {
-	return strings.HasPrefix(t, "//") ||
-		strings.HasPrefix(t, "/*") ||
-		strings.HasPrefix(t, "*") ||
-		strings.HasPrefix(t, "--") ||
-		strings.HasPrefix(t, "#") && !strings.HasPrefix(t, "#!")
+// lineCommentPrefix maps a language to its line-comment prefix; languages
+// missing from the table use //.
+var lineCommentPrefix = map[string]string{
+	"Go": "//", "Templ": "//", "JavaScript": "//", "JSX": "//",
+	"TypeScript": "//", "TSX": "//", "Rust": "//", "Java": "//",
+	"C": "//", "C++": "//", "C#": "//", "Swift": "//", "Kotlin": "//",
+	"Dart": "//", "Svelte": "//", "Vue": "//", "Astro": "//", "Other": "//",
+	"Python": "#", "Bash": "#", "Ruby": "#", "Elixir": "#", "Zig": "#",
+	"Lua": "--", "Haskell": "--", "Erlang": "%", "Clojure": ";",
+}
+
+// decisionPointRe maps a language to its decision-point regex for the McCabe
+// estimate; PHP and unknown languages use the C-family default.
+var decisionPointRe = map[string]*regexp.Regexp{
+	"Swift":  regexp.MustCompile(`\b(if|for|while|case|catch|elif|elsif|when)\b|&&|\|\|`),
+	"Kotlin": regexp.MustCompile(`\b(if|for|while|case|catch|elif|elsif|when)\b|&&|\|\|`),
+	"Rust":   regexp.MustCompile(`\b(if|while|match)\b|&&|\|\||=>`),
+	"Python": regexp.MustCompile(`\b(if|elif|for|while|except|and|or)\b`),
+	"Ruby":   regexp.MustCompile(`\b(if|elsif|unless|while|until|for|when|rescue)\b|&&|\|\|`),
+	"Bash":   regexp.MustCompile(`\b(if|elif|while|until|for|case)\b|&&|\|\|`),
+	"Lua":    regexp.MustCompile(`\b(if|elseif|while|for|and|or)\b`),
+
+	"default": regexp.MustCompile(`\b(if|for|while|case|catch|elif|elsif)\b|&&|\|\|`),
+}
+
+// estimateCyclomatic returns 1 plus lang's decision-point keyword matches on
+// non-comment lines.
+func estimateCyclomatic(lines []string, lang string) int {
+	re := decisionPointRe[lang]
+	if re == nil {
+		re = decisionPointRe["default"]
+	}
+
+	points := 1
+	blockDepth := 0
+
+	for _, raw := range lines {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+
+		inBlock := usesBlockComments(lang) && blockDepth > 0
+		if usesBlockComments(lang) {
+			blockDepth = nextBlockDepth(blockDepth, trimmed)
+		}
+
+		if inBlock || isCommentLine(trimmed, lang) {
+			continue
+		}
+
+		points += len(re.FindAllString(trimmed, -1))
+	}
+
+	return points
+}
+
+// usesBlockComments reports whether lang has /* */ block comments (the
+// slash-comment family).
+func usesBlockComments(lang string) bool {
+	return lineCommentPrefix[lang] == "//"
+}
+
+// nextBlockDepth advances the /* */ block depth by one line's markers.
+func nextBlockDepth(depth int, trimmed string) int {
+	depth += strings.Count(trimmed, "/*") - strings.Count(trimmed, "*/")
+	if depth < 0 {
+		return 0
+	}
+
+	return depth
+}
+
+// isCommentLine reports whether a trimmed line is comment-only in lang.
+// Lines inside an open /* */ block are handled by the caller, which tracks
+// block state across lines.
+func isCommentLine(t string, lang string) bool {
+	if strings.HasPrefix(t, "#!") {
+		return false
+	}
+
+	if usesBlockComments(lang) &&
+		(strings.HasPrefix(t, "/*") || strings.HasPrefix(t, "*/")) {
+		return true
+	}
+
+	prefix, ok := lineCommentPrefix[lang]
+	if !ok {
+		prefix = "//"
+	}
+
+	return strings.HasPrefix(t, prefix)
 }
 
 // isBraceOnly reports whether a trimmed line is only structural punctuation
@@ -168,7 +259,7 @@ func analyzeGo(path string, src []byte) (int, []FuncComplexity, error) {
 
 	ast.Inspect(f, func(n ast.Node) bool {
 		fn, ok := n.(*ast.FuncDecl)
-		if !ok {
+		if !ok || fn.Body == nil {
 			return true
 		}
 
@@ -211,7 +302,9 @@ func cyclomaticOfFunc(fn *ast.FuncDecl) int {
 				cyc++
 			}
 		case *ast.CommClause:
-			cyc++ // case in select
+			if n.Comm != nil {
+				cyc++
+			}
 		case *ast.BinaryExpr:
 			if n.Op == token.LAND || n.Op == token.LOR {
 				cyc++

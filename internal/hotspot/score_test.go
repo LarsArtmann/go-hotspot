@@ -39,7 +39,7 @@ func TestScoreBasicRanking(t *testing.T) {
 		"small.go": {Path: "small.go", Cyclomatic: 2, SLOC: 20, Indentation: 10},
 	}
 
-	results := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted}, now)
+	results := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted})
 	Sort(results, SortHotspot, now)
 
 	if len(results) != 2 {
@@ -80,8 +80,7 @@ func TestScoreNormalization(t *testing.T) {
 		"churny.go":  {Path: "churny.go", Cyclomatic: 1, SLOC: 10},
 	}
 
-	now := time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)
-	results := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted}, now)
+	results := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted})
 
 	// Both hotspot scores should be between 0 and 1 (product of two normalized fractions).
 	for _, r := range results {
@@ -104,7 +103,7 @@ func TestScoreChurnMetricChoice(t *testing.T) {
 	now := time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)
 
 	// With commit-count churn: a.go (50 commits) should rank higher.
-	byCommits := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnCommits}, now)
+	byCommits := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnCommits})
 	Sort(byCommits, SortHotspot, now)
 
 	if byCommits[0].Path != "a.go" {
@@ -112,7 +111,7 @@ func TestScoreChurnMetricChoice(t *testing.T) {
 	}
 
 	// With weighted churn: b.go (1500 weighted) should rank higher.
-	byWeighted := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted}, now)
+	byWeighted := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted})
 	Sort(byWeighted, SortHotspot, now)
 
 	if byWeighted[0].Path != "b.go" {
@@ -123,7 +122,7 @@ func TestScoreChurnMetricChoice(t *testing.T) {
 func TestScoreEmptyHistory(t *testing.T) {
 	history := makeHistory(map[string]*git.FileChurn{})
 
-	results := Score(history, nil, ScoreOptions{}, time.Now())
+	results := Score(history, nil, ScoreOptions{})
 	if len(results) != 0 {
 		t.Errorf("empty history should yield 0 results, got %d", len(results))
 	}
@@ -132,44 +131,91 @@ func TestScoreEmptyHistory(t *testing.T) {
 func TestRiskBand(t *testing.T) {
 	maxScore := 0.5
 
-	// With trendFactor = 1.0 (actively maintained), normal relative bands apply.
 	cases := map[float64]string{
-		0.50:  "critical", // 100%
-		0.20:  "high",     // 40%
-		0.075: "medium",   // 15%
-		0.01:  "low",      // 2%
+		0.50:  "critical",
+		0.20:  "high",
+		0.075: "medium",
+		0.01:  "low",
 		0.00:  "low",
 	}
+
 	for score, want := range cases {
-		if got := RiskBand(score, maxScore, 1.0); got != want {
-			t.Errorf("RiskBand(%.2f, %.2f, 1.0) = %q, want %q", score, maxScore, got, want)
+		if got := RiskBand(score, maxScore); got != want {
+			t.Errorf("RiskBand(%.2f, %.2f) = %q, want %q", score, maxScore, got, want)
 		}
 	}
 
-	// Low trend factor caps risk level regardless of relative position.
-	if got := RiskBand(0.50, maxScore, 0.1); got != "stable" {
-		t.Errorf("RiskBand(0.50, %.2f, 0.1) = %q, want stable", maxScore, got)
+	if got := RiskBand(0.5, 0); got != "unknown" {
+		t.Errorf("RiskBand with zero max = %q, want unknown", got)
+	}
+}
+
+func TestScoreMaxNormalized(t *testing.T) {
+	// The file that tops both dimensions scores 1.0, and adding files that
+	// are not new maxima leaves every other score untouched.
+	history := makeHistory(map[string]*git.FileChurn{
+		"top.go":  {Path: "top.go", Commits: 10, Added: 100, Deleted: 50, Weighted: 150},
+		"half.go": {Path: "half.go", Commits: 5, Added: 10, Deleted: 5, Weighted: 75},
+		"tiny.go": {Path: "tiny.go", Commits: 1, Added: 1, Deleted: 0, Weighted: 15},
+	})
+	cx := map[string]complexity.FileComplexity{
+		"top.go":  {Cyclomatic: 20},
+		"half.go": {Cyclomatic: 10},
+		"tiny.go": {Cyclomatic: 5},
 	}
 
-	if got := RiskBand(0.50, maxScore, 0.25); got != "low" {
-		t.Errorf("RiskBand(0.50, %.2f, 0.25) = %q, want low", maxScore, got)
+	results := Score(history, cx, ScoreOptions{})
+
+	want := map[string]float64{"top.go": 1, "half.go": 0.25, "tiny.go": 0.025}
+
+	for _, r := range results {
+		if diff := r.Hotspot - want[r.Path]; diff > 1e-9 || diff < -1e-9 {
+			t.Errorf("%s hotspot = %.6f, want %.6f", r.Path, r.Hotspot, want[r.Path])
+		}
 	}
 
-	// Settled file (trendFactor < 0.5) caps at medium.
-	if got := RiskBand(0.50, maxScore, 0.4); got != "medium" {
-		t.Errorf("RiskBand(0.50, %.2f, 0.4) = %q, want medium", maxScore, got)
+	for i := range 50 {
+		history.Files[fmt.Sprintf("filler%d.go", i)] = &git.FileChurn{Path: "filler", Commits: 1, Weighted: 1}
 	}
 
-	if got := RiskBand(0.01, maxScore, 0.4); got != "low" {
-		t.Errorf("RiskBand(0.01, %.2f, 0.4) = %q, want low", maxScore, got)
+	for _, r := range Score(history, cx, ScoreOptions{}) {
+		if _, known := want[r.Path]; known {
+			if diff := r.Hotspot - want[r.Path]; diff > 1e-9 || diff < -1e-9 {
+				t.Errorf("after adding files %s hotspot = %.6f, want %.6f", r.Path, r.Hotspot, want[r.Path])
+			}
+		}
+	}
+}
+
+func TestScoreRankingMatchesSumNormalization(t *testing.T) {
+	// Max-normalization is a positive constant times sum-normalization, so
+	// the order must not change relative to the previous formula.
+	history := makeHistory(map[string]*git.FileChurn{
+		"big.go":   {Path: "big.go", Commits: 10, Weighted: 150},
+		"small.go": {Path: "small.go", Commits: 2, Weighted: 15},
+	})
+	cx := map[string]complexity.FileComplexity{
+		"big.go":   {Cyclomatic: 20},
+		"small.go": {Cyclomatic: 2},
+	}
+
+	results := Score(history, cx, ScoreOptions{})
+	Sort(results, SortHotspot, time.Now())
+
+	if results[0].Path != "big.go" || results[0].Hotspot != 1 {
+		t.Errorf("top = %s %.4f, want big.go 1.0", results[0].Path, results[0].Hotspot)
+	}
+
+	if diff := results[1].Hotspot - 0.01; diff > 1e-9 || diff < -1e-9 {
+		t.Errorf("small.go hotspot = %.6f, want 0.01", results[1].Hotspot)
 	}
 }
 
 func TestCouplingPerfectDegree(t *testing.T) {
 	// Two files that ALWAYS change together.
 	history := makeHistory(map[string]*git.FileChurn{
-		"a.go": {Path: "a.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"b.go": 10}},
-		"b.go": {Path: "b.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 10}},
+		"a.go": {Path: "a.go", Commits: 10, CouplingRevs: 10, CommitsWith: map[string]int{"b.go": 10}},
+		"b.go": {Path: "b.go", Commits: 10, CouplingRevs: 10, CommitsWith: map[string]int{"a.go": 10}},
 	})
 
 	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 5, MinDegree: 0})
@@ -181,40 +227,100 @@ func TestCouplingPerfectDegree(t *testing.T) {
 	if p.SharedCommits != 10 {
 		t.Errorf("shared = %d, want 10", p.SharedCommits)
 	}
-	// degree = 10 / ceil((10+10)/2) * 100 = 10/10 * 100 = 100%
+	// degree = 10 / avg(10, 10) * 100 = 100%
 	if p.Degree != 100 {
 		t.Errorf("degree = %.1f, want 100", p.Degree)
 	}
 }
 
 func TestCouplingPartialDegree(t *testing.T) {
-	// A has 4 commits, B has 2 commits, they share 2.
-	// degree = 2 / ceil((4+2)/2) * 100 = 2/3 * 100 ≈ 66.7%
+	// A has 4 revisions, B has 2, they share 2: the true mean is 3, so
+	// degree = 2/3 × 100 ≈ 66.7% (code-maat does not round the mean).
 	history := makeHistory(map[string]*git.FileChurn{
-		"a.go": {Path: "a.go", Commits: 4, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"b.go": 2}},
-		"b.go": {Path: "b.go", Commits: 2, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 2}},
+		"a.go": {Path: "a.go", Commits: 4, CouplingRevs: 4, CommitsWith: map[string]int{"b.go": 2}},
+		"b.go": {Path: "b.go", Commits: 2, CouplingRevs: 2, CommitsWith: map[string]int{"a.go": 2}},
 	})
 
 	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 1, MinDegree: 0})
 	if len(pairs) != 1 {
 		t.Fatalf("got %d pairs, want 1", len(pairs))
 	}
-	// ceil(3) = 3, 2/3*100 ≈ 66.67
-	if pairs[0].Degree < 66 || pairs[0].Degree > 67 {
-		t.Errorf("degree = %.1f, want ~66.7", pairs[0].Degree)
+
+	if diff := pairs[0].Degree - 200.0/3.0; diff > 1e-9 || diff < -1e-9 {
+		t.Errorf("degree = %.4f, want 66.6667", pairs[0].Degree)
+	}
+}
+
+func TestCouplingOddMeanNotRoundedDown(t *testing.T) {
+	// Revisions 3 and 4 share 3: code-maat gives 3/3.5 = 85.7%; rounding the
+	// mean up to 4 would give 75% and could drop the pair at a 80% cutoff.
+	history := makeHistory(map[string]*git.FileChurn{
+		"a.go": {Path: "a.go", Commits: 3, CouplingRevs: 3, CommitsWith: map[string]int{"b.go": 3}},
+		"b.go": {Path: "b.go", Commits: 4, CouplingRevs: 4, CommitsWith: map[string]int{"a.go": 3}},
+	})
+
+	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 3, MinDegree: 80})
+	if len(pairs) != 1 {
+		t.Fatalf("got %d pairs, want 1", len(pairs))
+	}
+
+	if diff := pairs[0].Degree - 600.0/7.0; diff > 1e-9 || diff < -1e-9 {
+		t.Errorf("degree = %.4f, want 85.7143", pairs[0].Degree)
+	}
+}
+
+func TestCouplingMinRevsIsSeparateFromMinShared(t *testing.T) {
+	history := makeHistory(map[string]*git.FileChurn{
+		"a.go": {Path: "a.go", Commits: 6, CouplingRevs: 4, CommitsWith: map[string]int{"b.go": 2}},
+		"b.go": {Path: "b.go", Commits: 6, CouplingRevs: 4, CommitsWith: map[string]int{"a.go": 2}},
+	})
+
+	// Four revisions and 2 shared pass MinSharedCommits=2 but not MinRevs=5.
+	if pairs := Coupling(history, CouplingOptions{MinSharedCommits: 2, MinRevs: 5, MinDegree: 0}); len(pairs) != 0 {
+		t.Errorf("got %d pairs, want 0 with MinRevs=5 and 2 shared revisions", len(pairs))
+	}
+
+	if pairs := Coupling(history, CouplingOptions{MinSharedCommits: 2, MinRevs: 4, MinDegree: 0}); len(pairs) != 1 {
+		t.Errorf("got %d pairs, want 1 with MinRevs=4", len(pairs))
+	}
+}
+
+func TestCouplingUsesCouplingEligibleRevisions(t *testing.T) {
+	// a.go has 10 commits but only 4 were small enough to count for coupling.
+	history := makeHistory(map[string]*git.FileChurn{
+		"a.go": {Path: "a.go", Commits: 10, CouplingRevs: 4, CommitsWith: map[string]int{"b.go": 4}},
+		"b.go": {Path: "b.go", Commits: 4, CouplingRevs: 4, CommitsWith: map[string]int{"a.go": 4}},
+	})
+
+	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 4, MinRevs: 4, MinDegree: 0})
+	if len(pairs) != 1 || pairs[0].Degree != 100 {
+		t.Fatalf("got %+v, want one pair at 100%%", pairs)
 	}
 }
 
 func TestCouplingThresholds(t *testing.T) {
 	history := makeHistory(map[string]*git.FileChurn{
 		"a.go": {
-			Path:        "a.go",
-			Commits:     10,
-			Authors:     map[string]struct{}{},
-			CommitsWith: map[string]int{"b.go": 3, "c.go": 8},
+			Path:         "a.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"b.go": 3, "c.go": 8},
 		},
-		"b.go": {Path: "b.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 3}},
-		"c.go": {Path: "c.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 8}},
+		"b.go": {
+			Path:         "b.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 3},
+		},
+		"c.go": {
+			Path:         "c.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 8},
+		},
 	})
 
 	// Default thresholds: min 5 shared, min 30% degree.
@@ -233,7 +339,13 @@ func TestCouplingThresholds(t *testing.T) {
 
 func TestCouplingNoSelfPair(t *testing.T) {
 	history := makeHistory(map[string]*git.FileChurn{
-		"a.go": {Path: "a.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 10}},
+		"a.go": {
+			Path:         "a.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 10},
+		},
 	})
 
 	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 1, MinDegree: 0})
@@ -246,12 +358,17 @@ func TestCouplingNoSelfPair(t *testing.T) {
 	}
 }
 
-func TestOrderedPair(t *testing.T) {
-	a := orderedPair("zebra.go", "apple.go")
+func TestCouplingAcceptsSymmetricInput(t *testing.T) {
+	// Histories built by hand may hold a pair in both directions; it must
+	// still yield exactly one pair.
+	history := makeHistory(map[string]*git.FileChurn{
+		"a.go": {Path: "a.go", Commits: 10, CouplingRevs: 10, CommitsWith: map[string]int{"b.go": 10}},
+		"b.go": {Path: "b.go", Commits: 10, CouplingRevs: 10, CommitsWith: map[string]int{"a.go": 10}},
+	})
 
-	b := orderedPair("apple.go", "zebra.go")
-	if a != b {
-		t.Errorf("orderedPair not canonical: %v != %v", a, b)
+	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 1, MinRevs: 1, MinDegree: 0})
+	if len(pairs) != 1 || pairs[0].FileA != "a.go" || pairs[0].FileB != "b.go" {
+		t.Errorf("got %+v, want one pair a.go↔b.go", pairs)
 	}
 }
 
@@ -267,14 +384,33 @@ func TestCouplingEmptyHistory(t *testing.T) {
 func TestCouplingMaxPairs(t *testing.T) {
 	history := makeHistory(map[string]*git.FileChurn{
 		"a.go": {
-			Path:        "a.go",
-			Commits:     10,
-			Authors:     map[string]struct{}{},
-			CommitsWith: map[string]int{"b.go": 10, "c.go": 8, "d.go": 6},
+			Path:         "a.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"b.go": 10, "c.go": 8, "d.go": 6},
 		},
-		"b.go": {Path: "b.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 10}},
-		"c.go": {Path: "c.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 8}},
-		"d.go": {Path: "d.go", Commits: 10, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 6}},
+		"b.go": {
+			Path:         "b.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 10},
+		},
+		"c.go": {
+			Path:         "c.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 8},
+		},
+		"d.go": {
+			Path:         "d.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 6},
+		},
 	})
 
 	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 1, MinDegree: 0, MaxPairs: 2})
@@ -291,13 +427,26 @@ func TestCouplingMaxPairs(t *testing.T) {
 func TestCouplingSortOrder(t *testing.T) {
 	history := makeHistory(map[string]*git.FileChurn{
 		"a.go": {
-			Path:        "a.go",
-			Commits:     20,
-			Authors:     map[string]struct{}{},
-			CommitsWith: map[string]int{"b.go": 10, "c.go": 8},
+			Path:         "a.go",
+			Commits:      20,
+			CouplingRevs: 20,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"b.go": 10, "c.go": 8},
 		},
-		"b.go": {Path: "b.go", Commits: 20, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 10}},
-		"c.go": {Path: "c.go", Commits: 20, Authors: map[string]struct{}{}, CommitsWith: map[string]int{"a.go": 8}},
+		"b.go": {
+			Path:         "b.go",
+			Commits:      20,
+			CouplingRevs: 20,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 10},
+		},
+		"c.go": {
+			Path:         "c.go",
+			Commits:      20,
+			CouplingRevs: 20,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"a.go": 8},
+		},
 	})
 
 	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 1, MinDegree: 0})
@@ -316,10 +465,11 @@ func TestCouplingMissingFileInHistory(t *testing.T) {
 	// CommitsWith references a file not in history.Files — should skip gracefully.
 	history := makeHistory(map[string]*git.FileChurn{
 		"a.go": {
-			Path:        "a.go",
-			Commits:     10,
-			Authors:     map[string]struct{}{},
-			CommitsWith: map[string]int{"ghost.go": 10},
+			Path:         "a.go",
+			Commits:      10,
+			CouplingRevs: 10,
+			Authors:      map[string]struct{}{},
+			CommitsWith:  map[string]int{"ghost.go": 10},
 		},
 	})
 
@@ -412,102 +562,27 @@ func TestSortChurnAndCommits(t *testing.T) {
 	}
 }
 
-func TestChurnTrendFactor(t *testing.T) {
-	t.Parallel()
-
+func TestScoreIgnoresBurstPattern(t *testing.T) {
+	// Two files with identical complexity and churn differ only in when they
+	// were touched. Recency is the churn metric's job (--recency), so the
+	// score must not apply a second, unconfigurable decay.
 	now := time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)
 
-	cases := []struct {
-		name    string
-		first   time.Time
-		last    time.Time
-		minWant float64
-		maxWant float64
-	}{
-		{"burst_then_stop", now.AddDate(0, 0, -4), now.AddDate(0, 0, -3), 0.24, 0.26},
-		{"actively_maintained", now.AddDate(0, -2, 0), now, 0.99, 1.01},
-		{"recently_active", now.AddDate(0, -2, 0), now.AddDate(0, 0, -7), 0.85, 0.95},
-		{"long_settled", now.AddDate(-1, 0, 0), now.AddDate(0, -6, 0), 0.45, 0.55},
-		{"unknown_history", time.Time{}, time.Time{}, 0.99, 1.01},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := churnTrendFactor(tc.first, tc.last, now)
-			if got < 0 || got > 1.0 {
-				t.Errorf("trendFactor = %f, should be in [0,1]", got)
-			}
-			if got < tc.minWant || got > tc.maxWant {
-				t.Errorf("got %.4f, want in [%.4f, %.4f]", got, tc.minWant, tc.maxWant)
-			}
-		})
-	}
-}
-
-func TestScoreBurstPenalized(t *testing.T) {
-	now := time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)
-
-	// Two files with identical complexity and churn, but different development patterns.
-	// burst.go: created in 1 day, 3 days ago, never touched since.
-	// active.go: developed over 60 days, touched today.
 	burst := time.Date(2026, 8, 7, 12, 0, 0, 0, time.UTC)
-	activeStart := time.Date(2026, 6, 12, 0, 0, 0, 0, time.UTC)
 
 	history := makeHistory(map[string]*git.FileChurn{
-		"burst.go": {
-			Path:       "burst.go",
-			Commits:    8,
-			Added:      200,
-			Deleted:    100,
-			Weighted:   300,
-			Authors:    map[string]struct{}{"A": {}},
-			FirstTouch: burst,
-			LastTouch:  burst,
-		},
-		"active.go": {
-			Path:       "active.go",
-			Commits:    8,
-			Added:      200,
-			Deleted:    100,
-			Weighted:   300,
-			Authors:    map[string]struct{}{"A": {}},
-			FirstTouch: activeStart,
-			LastTouch:  now,
-		},
+		"burst.go":  {Path: "burst.go", Commits: 8, Weighted: 300, FirstTouch: burst, LastTouch: burst},
+		"active.go": {Path: "active.go", Commits: 8, Weighted: 300, FirstTouch: now.AddDate(0, -2, 0), LastTouch: now},
 	})
 	cx := map[string]complexity.FileComplexity{
-		"burst.go":  {Path: "burst.go", Cyclomatic: 20, SLOC: 200},
-		"active.go": {Path: "active.go", Cyclomatic: 20, SLOC: 200},
+		"burst.go":  {Cyclomatic: 20},
+		"active.go": {Cyclomatic: 20},
 	}
 
-	results := Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted}, now)
-	Sort(results, SortHotspot, now)
+	results := Score(history, cx, ScoreOptions{})
 
-	// active.go should rank higher — its hotspot is not penalized by trend factor.
-	if results[0].Path != "active.go" {
-		t.Errorf("top = %s, want active.go (burst.go should be penalized)", results[0].Path)
-	}
-
-	// burst.go's hotspot should be significantly lower than active.go's.
-	var burstScore, activeScore float64
-	for _, r := range results {
-		if r.Path == "burst.go" {
-			burstScore = r.Hotspot
-		}
-		if r.Path == "active.go" {
-			activeScore = r.Hotspot
-		}
-	}
-	if burstScore >= activeScore {
-		t.Errorf("burst.go hotspot (%.6f) should be < active.go (%.6f)", burstScore, activeScore)
-	}
-
-	// burst.go risk band should be "stable" or "low", not "critical".
-	maxScore := MaxHotspot(results)
-	if got := RiskBand(burstScore, maxScore, churnTrendFactor(burst, burst, now)); got == "critical" || got == "high" {
-		t.Errorf("burst.go risk = %q, should not be critical/high for a burst-then-stop file", got)
+	if len(results) != 2 || results[0].Hotspot != 1 || results[1].Hotspot != 1 {
+		t.Errorf("want both files at 1.0, got %+v", results)
 	}
 }
 
@@ -548,7 +623,7 @@ func BenchmarkScore(b *testing.B) {
 	b.ResetTimer()
 
 	for b.Loop() {
-		Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted}, time.Now())
+		Score(history, cx, ScoreOptions{Complexity: MetricCyclomatic, Churn: ChurnWeighted})
 	}
 }
 
@@ -570,7 +645,7 @@ func TestScoreAlwaysInUnitInterval(t *testing.T) {
 			cx[path] = complexity.FileComplexity{Cyclomatic: i%30 + 1}
 		}
 
-		results := Score(&git.History{Files: files}, cx, ScoreOptions{}, time.Now())
+		results := Score(&git.History{Files: files}, cx, ScoreOptions{})
 
 		for _, r := range results {
 			if r.Hotspot < 0 || r.Hotspot > 1 {
@@ -609,21 +684,60 @@ func TestRankFunctions(t *testing.T) {
 		t.Fatalf("got %d functions, want 3", len(funcs))
 	}
 
-	// complexFunc: 0.5 * 8/10 = 0.4
-	// mediumFunc: 0.3 * 5/5 = 0.3
-	// simpleFunc: 0.5 * 2/10 = 0.1
-	if funcs[0].Function != "complexFunc" {
-		t.Errorf("expected complexFunc first, got %s", funcs[0].Function)
+	// Shares follow decision points (cyclomatic - 1), not raw cyclomatic:
+	// complexFunc 0.5 × 7/8, mediumFunc 0.3 × 4/4, simpleFunc 0.5 × 1/8.
+	wantHotspot := map[string]float64{"complexFunc": 0.4375, "mediumFunc": 0.3, "simpleFunc": 0.0625}
+
+	for _, fn := range funcs {
+		if diff := fn.Hotspot - wantHotspot[fn.Function]; diff > 1e-9 || diff < -1e-9 {
+			t.Errorf("%s hotspot = %.6f, want %.6f", fn.Function, fn.Hotspot, wantHotspot[fn.Function])
+		}
 	}
 
-	if funcs[1].Function != "mediumFunc" {
-		t.Errorf("expected mediumFunc second, got %s", funcs[1].Function)
+	if funcs[0].Function != "complexFunc" || funcs[1].Function != "mediumFunc" || funcs[2].Function != "simpleFunc" {
+		t.Errorf("order = %s, %s, %s", funcs[0].Function, funcs[1].Function, funcs[2].Function)
 	}
 
 	// Test topN limit.
 	top2 := RankFunctions(results, complexities, 2)
 	if len(top2) != 2 {
 		t.Errorf("topN=2: got %d, want 2", len(top2))
+	}
+}
+
+func TestRankFunctionsSharesSumToFileHotspot(t *testing.T) {
+	t.Parallel()
+
+	// A file of branch-free functions has cyclomatic 1: an equal split, not
+	// 100% of the file score per function.
+	results := []Result{{Path: "flat.go", Cyclomatic: 1, Hotspot: 0.8}, {Path: "mix.go", Cyclomatic: 4, Hotspot: 0.3}}
+	complexities := map[string]complexity.FileComplexity{
+		"flat.go": {Cyclomatic: 1, Functions: []complexity.FuncComplexity{
+			{
+				Name:       "a",
+				Cyclomatic: 1,
+			},
+			{Name: "b", Cyclomatic: 1},
+			{Name: "c", Cyclomatic: 1},
+			{Name: "d", Cyclomatic: 1},
+		}},
+		"mix.go": {Cyclomatic: 4, Functions: []complexity.FuncComplexity{
+			{Name: "x", Cyclomatic: 1}, {Name: "y", Cyclomatic: 2}, {Name: "z", Cyclomatic: 3},
+		}},
+	}
+
+	sums := map[string]float64{}
+
+	for _, fn := range RankFunctions(results, complexities, 0) {
+		sums[fn.File] += fn.Hotspot
+	}
+
+	if diff := sums["flat.go"] - 0.8; diff > 1e-9 || diff < -1e-9 {
+		t.Errorf("flat.go shares sum to %.6f, want 0.8", sums["flat.go"])
+	}
+
+	if diff := sums["mix.go"] - 0.3; diff > 1e-9 || diff < -1e-9 {
+		t.Errorf("mix.go shares sum to %.6f, want 0.3", sums["mix.go"])
 	}
 }
 
@@ -635,8 +749,9 @@ func TestCouplingDegreeBounds(t *testing.T) {
 	for i := range 10 {
 		path := fmt.Sprintf("file%d.go", i)
 		files[path] = &git.FileChurn{
-			Path:    path,
-			Commits: 10,
+			Path:         path,
+			Commits:      10,
+			CouplingRevs: 10,
 			CommitsWith: map[string]int{
 				fmt.Sprintf("file%d.go", (i+1)%10): 5,
 			},

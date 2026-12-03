@@ -24,7 +24,7 @@ import (
 //     the file is not parseable as Go.
 //
 // `css` blocks are presentation-only and contribute nothing.
-func analyzeTempl(lines []string) (sloc, indentation, maxDepth, cyclomatic int) {
+func analyzeTempl(lines []string) (int, int, int, int) {
 	const (
 		ctxCode = iota
 		ctxMarkup
@@ -34,7 +34,9 @@ func analyzeTempl(lines []string) (sloc, indentation, maxDepth, cyclomatic int) 
 
 	ctx := ctxCode
 	depth := 0
-	cyclomatic = 1 // base path
+
+	var sloc, indentation, maxDepth int
+	cyclomatic := 1 // base path
 
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -60,7 +62,7 @@ func analyzeTempl(lines []string) (sloc, indentation, maxDepth, cyclomatic int) 
 			}
 		}
 
-		skip := trimmed == "" || isCommentLine(trimmed)
+		skip := trimmed == "" || isCommentLine(trimmed, "Templ")
 
 		switch ctx {
 		case ctxCode:
@@ -139,9 +141,6 @@ func markupDecisionPoints(trimmed string) int {
 		strings.HasPrefix(trimmed, "case "),
 		strings.HasPrefix(trimmed, "select "):
 		points++
-	case strings.HasPrefix(trimmed, "default:"),
-		strings.HasPrefix(trimmed, "} else {"):
-		// no new path: default rides the switch, else rides the if
 	}
 
 	return points + strings.Count(trimmed, "&&") + strings.Count(trimmed, "||")

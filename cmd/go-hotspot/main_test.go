@@ -515,12 +515,12 @@ func TestParseFailRisk(t *testing.T) {
 		input string
 		want  float64
 	}{
-		{"critical", 0.15},
-		{"high", 0.08},
-		{"medium", 0.03},
-		{"low", 0.01},
-		{"CRITICAL", 0.15},
-		{"  high  ", 0.08},
+		{"critical", failRiskCritical},
+		{"high", failRiskHigh},
+		{"medium", failRiskMedium},
+		{"low", failRiskLow},
+		{"CRITICAL", failRiskCritical},
+		{"  high  ", failRiskHigh},
 		{"", 0},
 		{"unknown", 0},
 	}
