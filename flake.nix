@@ -12,7 +12,7 @@
         pkgs = import nixpkgs { inherit system; };
         go-hotspot = pkgs.buildGoModule {
           pname = "go-hotspot";
-          version = "0.3.0";
+          version = "0.5.0";
           src = ./.;
           subPackages = [ "cmd/go-hotspot" ];
           # Refreshed 2026-11-26: the previous value stopped reproducing
