@@ -19,9 +19,9 @@ find "$root" -maxdepth 2 -name .git -type d | sed 's#/\.git$##' | sort | head -n
 		NR == 1 { next }
 		NR == 2 { top = $2 }
 		{
-			s = $14 + 0
+			s = $(NF-1) + 0
 			if (s > max) max = s
-			r = $15
+			r = $NF
 			if (r == "critical") c++; else if (r == "high") h++; else if (r == "medium") m++; else l++
 		}
 		END { printf "%s\t%d\t%.3f\t%d\t%d\t%d\t%d\t%s\n", name, NR - 1, max, c, h, m, l, top }'
