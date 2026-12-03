@@ -16,8 +16,9 @@ find "$root" -maxdepth 2 -name .git -type d | sed 's#/\.git$##' | sort | head -n
 		--exclude-message '^chore: auto-commit|^Daemon: true' --no-coupling --no-insights \
 		--no-header . 2>/dev/null) || continue
 	echo "$csv" | awk -F, -v name="$(basename "$repo")" '
-		NR == 1 { top = $2 }
-		NR > 1 {
+		NR == 1 { next }
+		NR == 2 { top = $2 }
+		{
 			s = $15 + 0
 			if (s > max) max = s
 			r = $16
