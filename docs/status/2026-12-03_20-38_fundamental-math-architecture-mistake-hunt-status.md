@@ -1,5 +1,7 @@
 # Status Report — Fundamental Architecture/Math Mistake Hunt (Read + Research Phase)
 
+> **Annotated 2026-12-04:** findings #1 to #12 below are fixed in code and documented; see `2026-12-04_01-03_math-architecture-fix-phase-status.md` (and its follow-up section) for what landed and which three questions are still open.
+
 **Type:** point-in-time status of the session "find fundamental Software
 Architecture/Math mistakes" in go-hotspot.
 **Author:** Crush (glm-5.4), 2026-12-03 20:38 CET.
