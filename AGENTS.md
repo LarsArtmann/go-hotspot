@@ -172,6 +172,11 @@ coupling table describe the same file set and scores are normalized over
 exactly the reported files. An analysis window with no surviving commits
 returns the typed `GitNoCommits` error instead of an empty report.
 
+Enum-flag validation (`validateFlagChoices`) runs even earlier, before
+git or the filesystem is touched, so a typo names the flag (exit 1) instead
+of surfacing `git.not_installed`. The Nix sandbox build has no `git` binary
+and relies on this order.
+
 ### Insights are set-relative, with a distributional minimum
 
 `hotspot.Insights` mirrors `RiskBand`'s philosophy: everything is relative to

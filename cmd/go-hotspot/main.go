@@ -255,6 +255,14 @@ func setupInvocation(
 	format, sortOrder, complexityMetric, churnMetric, failRisk string,
 	output *string,
 ) error {
+	// Reject unknown enum values before touching git or the filesystem: a
+	// usage error must name the flag, not report a missing git binary or an
+	// inaccessible directory, and a silent fallback to the default would
+	// produce a subtly wrong report with no hint why.
+	if err := validateFlagChoices(format, sortOrder, complexityMetric, churnMetric, failRisk); err != nil {
+		return err
+	}
+
 	// Positional [target]: repository directory to analyze. Anything beyond
 	// one positional argument is rejected — silently ignoring arguments would
 	// analyze the wrong repository and present wrong data as insight.
@@ -282,9 +290,7 @@ func setupInvocation(
 		return err //nolint:erraudit // enterTarget classifies via typed apierrors
 	}
 
-	// Reject unknown enum values before any analysis: a silent fallback to
-	// the default would produce a subtly wrong report with no hint why.
-	return validateFlagChoices(format, sortOrder, complexityMetric, churnMetric, failRisk)
+	return nil
 }
 
 // enterTarget validates the positional target directory and switches the

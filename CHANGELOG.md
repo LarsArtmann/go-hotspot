@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Unknown `--format`/`--sort`/`--complexity`/`--churn`/`--fail-risk` values reported `git.not_installed` (exit 69)** when git was absent or the target was not a repository: enum flags are now validated before git or the filesystem is touched, so the usage error names the flag (exit 1). This also un-broke the Nix sandbox build.
 - **Panic on bodyless Go function declarations** (assembly-implemented functions have no AST body).
 - **`select` with only a `default` case no longer adds phantom complexity**, consistent with `switch`'s `default` handling.
 - **`isCommentLine` misclassification**: `*p = x` and `#include` lines are no longer treated as comments (SLOC undercount).
