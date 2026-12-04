@@ -71,7 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **JSON `half_life_days` no longer emitted as `0`** when recency decay is disabled: Go 1.26.7's `encoding/json/v2` requires `omitzero` (not `omitempty`) to omit numeric zeros. The stale JSON golden failure this surfaced pre-dated this change (verified at the session-start commit).
 
-[0.3.0]: https://github.com/LarsArtmann/go-hotspot/compare/v0.2.0...v0.3.0
+## [0.2.0] - 2026-08-11
+
+### Added
 
 - **Graph output formats for temporal coupling**: `--format dot`, `--format mermaid`, and `--format d2` render the coupling graph using `go-output` (DOT/Mermaid/D2 renderers). DOT renders as an undirected graph with left-to-right layout; Mermaid uses `flowchart TD`; D2 uses `direction: right`. Graph formats render only the coupling graph (no hotspot table or header).
 - `go-output` dependency (root + graph + d2 sub-modules) for Graph types, builders, and DOT/Mermaid/D2 rendering
@@ -87,11 +89,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `flake.nix` version bumped from `0.1.0` to `0.2.0` to match latest git tag
 - `.goreleaser.yml`: added `GOEXPERIMENT=jsonv2` to build env (release builds failed without it)
 - AGENTS.md: corrected stale "~200 golangci-lint warnings" to "0 issues" (was fixed in a prior session)
-
-### Changed
-
-- DOT coupling graph changed from directed (`digraph`) to undirected (`graph`) — temporal coupling is symmetric
-
 - Typed error system via `internal/errors` package, built on `go-error-family` — 12 domain-specific error constructors with BSD sysexits.h exit codes (0, 1, 2, 65, 69, 70) and user-facing What/Why/Fix/WayOut message templates rendered to stderr (`31d6acb`)
 - Git error classification: `classifyGitError()` inspects cause + stderr to pick the most specific error code (not-installed, not-a-repo, bad-revision, no-commits, generic failure) (`31d6acb`)
 - `--functions N` flag for function-level hotspot ranking (Go only) — ranks individual functions by approximate hotspot score (`file_hotspot * func_cyc / file_cyc`) (`5aebbfc`)
@@ -115,8 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `.github/dependabot.yml` — weekly Go module dependency PRs (Lars's mono-repos allow major bumps for downstream review)
 - `.erraudit.yaml` — documents the recommended `erraudit --quiet .` invocation for CI / local runs
 
-### Changed
-
+- DOT coupling graph changed from directed (`digraph`) to undirected (`graph`) — temporal coupling is symmetric
 - **Breaking:** `complexity.Analyze` now returns `(FileComplexity, error)` instead of `FileComplexity` — parse and read errors are no longer silently swallowed (`31d6acb`)
 - **Breaking:** `run()` in `main.go` now accepts `errOut io.Writer` as its third parameter for stderr warnings during analysis (`31d6acb`)
 - **Breaking:** `run()` and `resolveSince` now accept `context.Context` as the first parameter — propagates cancellation/timeout through `git.Collect` and `git.ResolveTag` instead of internal `context.Background()` fallback
@@ -134,6 +130,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Added `github.com/larsartmann/go-error-family v0.10.0` — Lars's zero-dependency typed error library providing Family classification, BSD exit codes, and message template registry (`31d6acb`). The only non-stdlib dependency.
 
+### Infrastructure
+
+- CI `govulncheck` job in `.github/workflows/ci.yml` (`4e22f8a`)
+
 ### Fixed
 
 - `classifyGitError` now matches `"does not have any commits yet"` for empty repos instead of falling through to generic `git.collect_failed` (`d50dea0`)
@@ -143,10 +143,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - All 5 erraudit violations resolved: 2 real code fixes (ignored file close, context loss on version output), 3 documented `//nolint:erraudit` suppressions for false positives (`bade91c`)
 - **`--format json --functions N` regression:** the two renderers used to emit two JSON documents on stdout, breaking `jq`. Now embedded inline under `"functions"` array.
 - `--functions 0` now correctly omits function data from every output format (table, markdown, CSV, JSON) — previously the JSON key always appeared because `RankFunctions` always returned at least one entry for non-empty Go repos.
-
-### Infrastructure
-
-- CI `govulncheck` job in `.github/workflows/ci.yml` (`4e22f8a`)
 
 ## [0.1.0] - 2026-08-10
 
@@ -196,3 +192,10 @@ Initial release — code complexity × churn hotspot analysis for Go repositorie
 - Fuzz tests for `splitNumStat` and `normalizeRename` (`6999d76`)
 - Golden-file tests for all four output formats with `-update-golden` flag (`6999d76`)
 - Error-path tests for `report.Render` via `failingWriter` (`6999d76`)
+
+[Unreleased]: https://github.com/LarsArtmann/go-hotspot/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/LarsArtmann/go-hotspot/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/LarsArtmann/go-hotspot/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/LarsArtmann/go-hotspot/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/LarsArtmann/go-hotspot/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/LarsArtmann/go-hotspot/releases/tag/v0.1.0
