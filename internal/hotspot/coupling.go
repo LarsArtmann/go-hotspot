@@ -17,7 +17,7 @@ type CouplingPair struct {
 // CouplingOptions controls temporal coupling analysis thresholds.
 type CouplingOptions struct {
 	MinSharedCommits int     // minimum co-changes to report (code-maat --min-shared-revs, default 5)
-	MinRevs          int     // minimum revisions of each file counted for coupling (code-maat --min-revs, default 5)
+	MinRevs          int     // minimum average revisions of a pair to report (code-maat --min-revs, default 5)
 	MinDegree        float64 // minimum coupling degree to report (default 30%)
 	MaxPairs         int     // maximum pairs to return (0 = all)
 }
@@ -39,8 +39,8 @@ func DefaultCouplingOptions() CouplingOptions {
 //
 // where revs is each file's number of coupling-eligible revisions (commits
 // below the mega-commit guard). A pair is reported when it has at least
-// MinSharedCommits co-changes, each file has at least MinRevs revisions, and
-// the degree reaches MinDegree.
+// MinSharedCommits co-changes, its average revision count reaches MinRevs,
+// and the degree reaches MinDegree.
 func Coupling(history *git.History, opts CouplingOptions) []CouplingPair {
 	var pairs []CouplingPair
 
@@ -56,11 +56,12 @@ func Coupling(history *git.History, opts CouplingOptions) []CouplingPair {
 			}
 
 			revsA, revsB := float64(fcA.CouplingRevs), float64(fcB.CouplingRevs)
-			if revsA <= 0 || revsB <= 0 || revsA < float64(opts.MinRevs) || revsB < float64(opts.MinRevs) {
+			averageRevs := (revsA + revsB) / 2.0
+			if revsA <= 0 || revsB <= 0 || averageRevs < float64(opts.MinRevs) {
 				continue
 			}
 
-			degree := float64(shared) / ((revsA + revsB) / 2.0) * 100.0
+			degree := float64(shared) / averageRevs * 100.0
 			if degree < opts.MinDegree {
 				continue
 			}

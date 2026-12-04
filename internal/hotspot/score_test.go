@@ -310,6 +310,24 @@ func TestCouplingMinRevsIsSeparateFromMinShared(t *testing.T) {
 	}
 }
 
+func TestCouplingMinRevsAppliesToPairAverage(t *testing.T) {
+	// code-maat gates on the pair's average revisions: (2 + 10) / 2 = 6
+	// passes MinRevs=5 even though a.go alone has only two revisions.
+	history := makeHistory(map[string]*git.FileChurn{
+		"a.go": {Path: "a.go", Commits: 6, CouplingRevs: 2, CommitsWith: map[string]int{"b.go": 2}},
+		"b.go": {Path: "b.go", Commits: 6, CouplingRevs: 10, CommitsWith: map[string]int{"a.go": 2}},
+	})
+
+	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 2, MinRevs: 5, MinDegree: 0})
+	if len(pairs) != 1 || pairs[0].Degree != 100.0/3.0 {
+		t.Fatalf("got %+v, want one pair at degree %.3f", pairs, 100.0/3.0)
+	}
+
+	if pairs := Coupling(history, CouplingOptions{MinSharedCommits: 2, MinRevs: 7, MinDegree: 0}); len(pairs) != 0 {
+		t.Errorf("got %d pairs, want 0 with MinRevs=7 above the average of 6", len(pairs))
+	}
+}
+
 func TestCouplingUsesCouplingEligibleRevisions(t *testing.T) {
 	// a.go has 10 commits but only 4 were small enough to count for coupling.
 	history := makeHistory(map[string]*git.FileChurn{
