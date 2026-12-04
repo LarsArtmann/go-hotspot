@@ -19,7 +19,7 @@
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Git churn collection          | 🟢 `FULLY_FUNCTIONAL` | `internal/git/collector.go` parses `git -c core.quotePath=false log --numstat --no-merges -M` (LC_ALL=C), tracks commits, lines, churn. 9 tests.                                                                                                                           |
 | Recency-weighted churn        | 🟢 `FULLY_FUNCTIONAL` | Exponential decay with configurable half-life (`recencyWeight`). Default 180-day. The key differentiator.                                                                                                                                                                  |
-| Author attribution            | 🟢 `FULLY_FUNCTIONAL` | `Authors` set collected per file (`collector.go:28`). Count and names shown in all output formats (table, md, csv `author_names`, json `author_names`). No bus-factor metric yet.                                                                                          |
+| Author attribution            | 🟢 `FULLY_FUNCTIONAL` | `Authors` set collected per file (`collector.go:33`). Count and names shown in all output formats (table, md, csv `author_names`, json `author_names`). No bus-factor metric yet.                                                                                          |
 | Temporal coupling (code-maat) | 🟢 `FULLY_FUNCTIONAL` | `internal/hotspot/coupling.go`: degree = sharedCommits / avg(coupling-eligible revisions) x 100 (true mean, no ceil). Revisions count only commits below the 30-file mega-commit guard (`FileChurn.CouplingRevs`); `--coupling-min-revs` gates pairs by average revisions. |
 | First/last touch tracking     | 🟢 `FULLY_FUNCTIONAL` | Temporal span collected and displayed. No complexity-trend-over-time yet.                                                                                                                                                                                                  |
 | Rename chains                 | 🟢 `FULLY_FUNCTIONAL` | Renames (`-M`) are followed to the newest path (`pathResolver`), so pre-rename commits attribute to the file that exists today instead of being dropped.                                                                                                                   |
@@ -32,7 +32,7 @@
 | Go cyclomatic complexity     | 🟢 `FULLY_FUNCTIONAL`     | True McCabe via `go/ast` (`counter.go`). Handles if/for/range/switch/select/case/&&/\|\|. Per-function breakdown. 9 tests.                                                                                                                                 |
 | Indentation complexity       | 🟡 `PARTIALLY_FUNCTIONAL` | Language-neutral complexity proxy (`tabWidth = 4`, language-aware comment skipping via `lineCommentPrefix`). Still selectable via `--complexity indentation`, but no longer the non-Go cyclomatic fallback: that is now the keyword-based McCabe estimate. |
 | SLOC counting                | 🟢 `FULLY_FUNCTIONAL`     | Non-blank, non-comment, non-brace-only lines (`counter.go`). Excludes lines with only `{`, `}`, `(`, `)`, `;`, `,`.                                                                                                                                        |
-| Per-function complexity (Go) | 🟢 `FULLY_FUNCTIONAL`     | `FuncComplexity` struct with name, cyclomatic, line range (`counter.go:30`). Used by `hotspot.RankFunctions()` for function-level hotspot ranking via `--functions N` flag.                                                                                |
+| Per-function complexity (Go) | 🟢 `FULLY_FUNCTIONAL`     | `FuncComplexity` struct with name, cyclomatic, line range (`counter.go:32`). Used by `hotspot.RankFunctions()` for function-level hotspot ranking via `--functions N` flag.                                                                                |
 | Multi-language detection     | 🟢 `FULLY_FUNCTIONAL`     | 20+ language extensions recognized (`detectLanguage`). Only Go gets true go/ast cyclomatic; other languages get the keyword-based estimate (`decisionPointRe`).                                                                                            |
 
 ## Hotspot Scoring
@@ -87,11 +87,11 @@
 
 ## Library API
 
-| Feature                       | Status                | Notes                                                                                                              |
-| ----------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| CLI tool                      | 🟢 `FULLY_FUNCTIONAL` | Full CLI with 25 flags. Tagged `v0.1.0`. `examples/` directory shows usage patterns.                               |
-| Public importable packages    | ⚪ `PLANNED`          | All packages under `internal/` — CLI-only for now. Public library API is a ROADMAP item.                           |
-| Minimal external dependencies | 🟢 `FULLY_FUNCTIONAL` | One dependency: `go-error-family v0.10.0` (Lars's zero-dep typed error library). No CGo. All other code is stdlib. |
+| Feature                       | Status                | Notes                                                                                                                                                                                                        |
+| ----------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CLI tool                      | 🟢 `FULLY_FUNCTIONAL` | Full CLI with 25 flags. Tagged `v0.1.0`. `examples/` directory shows usage patterns.                                                                                                                         |
+| Public importable packages    | ⚪ `PLANNED`          | All packages under `internal/` — CLI-only for now. Public library API is a ROADMAP item.                                                                                                                     |
+| Minimal external dependencies | 🟢 `FULLY_FUNCTIONAL` | Two dependencies, both Lars's: `go-error-family v0.12.0` (typed errors, BSD exit codes) and `go-output v0.38.7` (root, graph, d2 modules; DOT/Mermaid/D2 coupling graphs). No CGo. All other code is stdlib. |
 
 ## Infrastructure
 

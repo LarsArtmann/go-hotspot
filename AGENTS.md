@@ -18,7 +18,9 @@ go test ./... -race -gcflags=all=-l   # race tests (-l works around a toolchain 
 GOEXPERIMENT=jsonv2 go vet ./...      # vet (passes clean)
 golangci-lint run ./...               # lint (.golangci.yml config present, 0 issues)
 gofumpt -w .                          # format
-scripts/measure-fleet.sh <binary> [count] [repos-dir] # fleet scale measurement
+scripts/measure-fleet.sh <binary> [count] [repos-dir]   # fleet score scale (TSV)
+scripts/summarize-fleet.sh <measure.tsv>                     # distribution + band counts
+scripts/language-scale.py <binary> <repo>...                # per-language cyc/100 SLOC # fleet scale measurement
 GOEXPERIMENT=jsonv2 go run ./cmd/go-hotspot  # run locally
 go install ./cmd/go-hotspot           # install binary
 goreleaser release --snapshot --clean # test release build locally
