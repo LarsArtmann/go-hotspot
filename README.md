@@ -168,52 +168,52 @@ excluded). `--ext auto` includes `.templ` with this handling by default.
 
 ### Flags
 
-| Flag                    | Default      | Description                                                                                                                                     |
-| ----------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--since`               | `1 year ago` | Git date spec for analysis window start                                                                                                         |
-| `--until`               |              | Git date spec for analysis window end                                                                                                           |
-| `--branch`              | `HEAD`       | Git revision to analyze                                                                                                                         |
-| `--recency`             | `180`        | Recency half-life in days (0 = no decay)                                                                                                        |
-| `--format`              | `table`      | Output: `table`, `markdown`, `csv`, `json`, `dot`, `mermaid`, `d2`                                                                              |
-| `--top`                 | `25`         | Rows to show (0 = all)                                                                                                                          |
-| `--complexity`          | `cyclomatic` | Metric: `cyclomatic`, `indentation`, `sloc`                                                                                                     |
-| `--churn`               | `weighted`   | Metric: `weighted`, `commits`, `lines`                                                                                                          |
-| `--ext`                 | `.go`        | Comma-separated file extensions, or `auto` for the multi-language code profile                                                                  |
-| `--include-tests`       | `true`       | Include `_test.go` files                                                                                                                        |
-| `--include-generated`   | `false`      | Include `*.gen.go`, `*.pb.go`                                                                                                                   |
-| `--paths`               |              | Comma-separated path prefixes to include                                                                                                        |
-| `--no-coupling`         | `false`      | Skip temporal coupling analysis                                                                                                                 |
-| `--since-version`       |              | Analyze commits since this git tag (e.g., `v1.0.0`)                                                                                             |
-| `--sort`                | `hotspot`    | Sort: `hotspot`, `stable`, `churn`, `commits`, `complexity`, `age`                                                                              |
-| `--coupling-min-shared` | `5`          | Minimum shared commits for coupling                                                                                                             |
-| `--coupling-min-revs`   | `5`          | Minimum average commits of a file pair to count for coupling                                                                                    |
-| `--coupling-min-degree` | `30`         | Minimum coupling degree (%)                                                                                                                     |
-| `--output`              |              | Write report to file instead of stdout                                                                                                          |
-| `--fail-above`          | `0`          | Exit 2 if more than `--fail-max-files` files reach this hotspot score (0 = disabled)                                                            |
+| Flag                    | Default      | Description                                                                                                                                                              |
+| ----------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--since`               | `1 year ago` | Git date spec for analysis window start                                                                                                                                  |
+| `--until`               |              | Git date spec for analysis window end                                                                                                                                    |
+| `--branch`              | `HEAD`       | Git revision to analyze                                                                                                                                                  |
+| `--recency`             | `180`        | Recency half-life in days (0 = no decay)                                                                                                                                 |
+| `--format`              | `table`      | Output: `table`, `markdown`, `csv`, `json`, `dot`, `mermaid`, `d2`                                                                                                       |
+| `--top`                 | `25`         | Rows to show (0 = all)                                                                                                                                                   |
+| `--complexity`          | `cyclomatic` | Metric: `cyclomatic`, `indentation`, `sloc`                                                                                                                              |
+| `--churn`               | `weighted`   | Metric: `weighted`, `commits`, `lines`                                                                                                                                   |
+| `--ext`                 | `.go`        | Comma-separated file extensions, or `auto` for the multi-language code profile                                                                                           |
+| `--include-tests`       | `true`       | Include `_test.go` files                                                                                                                                                 |
+| `--include-generated`   | `false`      | Include `*.gen.go`, `*.pb.go`                                                                                                                                            |
+| `--paths`               |              | Comma-separated path prefixes to include                                                                                                                                 |
+| `--no-coupling`         | `false`      | Skip temporal coupling analysis                                                                                                                                          |
+| `--since-version`       |              | Analyze commits since this git tag (e.g., `v1.0.0`)                                                                                                                      |
+| `--sort`                | `hotspot`    | Sort: `hotspot`, `stable`, `churn`, `commits`, `complexity`, `age`                                                                                                       |
+| `--coupling-min-shared` | `5`          | Minimum shared commits for coupling                                                                                                                                      |
+| `--coupling-min-revs`   | `5`          | Minimum average commits of a file pair to count for coupling                                                                                                             |
+| `--coupling-min-degree` | `30`         | Minimum coupling degree (%)                                                                                                                                              |
+| `--output`              |              | Write report to file instead of stdout                                                                                                                                   |
+| `--fail-above`          | `0`          | Exit 2 if more than `--fail-max-files` files reach this hotspot score (0 = disabled)                                                                                     |
 | `--fail-risk`           |              | Exit 2 if more than `--fail-max-files` files reach the absolute band: `low=0.03`, `medium=0.10`, `high=0.33`, `critical=0.66` (same numbers as the relative RISK column) |
-| `--fail-max-files`      | `10`         | Files allowed to reach the `--fail-above`/`--fail-risk` threshold before exit 2                                                                 |
-| `--no-header`           | `false`      | Suppress summary header (for script piping)                                                                                                     |
-| `--functions`           | `0`          | Show top N functions by hotspot score (Go only, 0 = disabled)                                                                                   |
-| `--min-commits`         | `0`          | Exclude files with fewer commits (0 = no minimum)                                                                                               |
-| `--author`              |              | Show only files touched by this git author                                                                                                      |
-| `--exclude-message`     |              | Exclude commits whose subject matches this regex from all metrics (e.g. `'^chore: auto-commit'`)                                                |
-| `--no-insights`         | `false`      | Hide the actionable insights section                                                                                                            |
-| `--verbose`             | `false`      | Print every skipped file instead of a summary count                                                                                             |
-| `[target]`              | `.`          | Directory to analyze, resolved to its git working-tree root (extra arguments are rejected)                                                      |
-| `--version`             |              | Print version information and exit                                                                                                              |
+| `--fail-max-files`      | `10`         | Files allowed to reach the `--fail-above`/`--fail-risk` threshold before exit 2                                                                                          |
+| `--no-header`           | `false`      | Suppress summary header (for script piping)                                                                                                                              |
+| `--functions`           | `0`          | Show top N functions by hotspot score (Go only, 0 = disabled)                                                                                                            |
+| `--min-commits`         | `0`          | Exclude files with fewer commits (0 = no minimum)                                                                                                                        |
+| `--author`              |              | Show only files touched by this git author                                                                                                                               |
+| `--exclude-message`     |              | Exclude commits whose subject matches this regex from all metrics (e.g. `'^chore: auto-commit'`)                                                                         |
+| `--no-insights`         | `false`      | Hide the actionable insights section                                                                                                                                     |
+| `--verbose`             | `false`      | Print every skipped file instead of a summary count                                                                                                                      |
+| `[target]`              | `.`          | Directory to analyze, resolved to its git working-tree root (extra arguments are rejected)                                                                               |
+| `--version`             |              | Print version information and exit                                                                                                                                       |
 
 ### Exit Codes
 
 go-hotspot follows BSD `sysexits.h` conventions for CI/CD integration:
 
-| Code | BSD Name       | Meaning            | When                                                                         |
-| ---- | -------------- | ------------------ | ---------------------------------------------------------------------------- |
-| 0    | —              | Success            | Analysis completed without errors                                            |
-| 1    | EX_USAGE       | Invalid input      | Bad flag value or missing argument                                           |
+| Code | BSD Name       | Meaning            | When                                                                                |
+| ---- | -------------- | ------------------ | ----------------------------------------------------------------------------------- |
+| 0    | —              | Success            | Analysis completed without errors                                                   |
+| 1    | EX_USAGE       | Invalid input      | Bad flag value or missing argument                                                  |
 | 2    | —              | Threshold exceeded | More than `--fail-max-files` files reach the `--fail-above`/`--fail-risk` threshold |
-| 65   | EX_DATAERR     | Source corrupt     | Unparseable Go file or read failure                                          |
-| 69   | EX_UNAVAILABLE | Infrastructure     | Git not installed, not a repo, empty analysis window, or output write failed |
-| 70   | EX_SOFTWARE    | Internal bug       | Unexpected error (please report)                                             |
+| 65   | EX_DATAERR     | Source corrupt     | Unparseable Go file or read failure                                                 |
+| 69   | EX_UNAVAILABLE | Infrastructure     | Git not installed, not a repo, empty analysis window, or output write failed        |
+| 70   | EX_SOFTWARE    | Internal bug       | Unexpected error (please report)                                                    |
 
 Each error prints a structured What/Why/Fix/WayOut message to stderr before exiting.
 
