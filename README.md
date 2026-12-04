@@ -189,8 +189,9 @@ excluded). `--ext auto` includes `.templ` with this handling by default.
 | `--coupling-min-revs`   | `5`          | Minimum average commits of a file pair to count for coupling                                                                                    |
 | `--coupling-min-degree` | `30`         | Minimum coupling degree (%)                                                                                                                     |
 | `--output`              |              | Write report to file instead of stdout                                                                                                          |
-| `--fail-above`          | `0`          | Exit with code 2 if max hotspot score exceeds this (0 = disabled)                                                                               |
-| `--fail-risk`           |              | Exit 2 if max score exceeds absolute band: `low=0.03`, `medium=0.10`, `high=0.33`, `critical=0.66` (the RISK column is relative; these are not) |
+| `--fail-above`          | `0`          | Exit 2 if more than `--fail-max-files` files reach this hotspot score (0 = disabled)                                                            |
+| `--fail-risk`           |              | Exit 2 if more than `--fail-max-files` files reach the absolute band: `low=0.03`, `medium=0.10`, `high=0.33`, `critical=0.66` (same numbers as the relative RISK column) |
+| `--fail-max-files`      | `10`         | Files allowed to reach the `--fail-above`/`--fail-risk` threshold before exit 2                                                                 |
 | `--no-header`           | `false`      | Suppress summary header (for script piping)                                                                                                     |
 | `--functions`           | `0`          | Show top N functions by hotspot score (Go only, 0 = disabled)                                                                                   |
 | `--min-commits`         | `0`          | Exclude files with fewer commits (0 = no minimum)                                                                                               |
@@ -209,7 +210,7 @@ go-hotspot follows BSD `sysexits.h` conventions for CI/CD integration:
 | ---- | -------------- | ------------------ | ---------------------------------------------------------------------------- |
 | 0    | —              | Success            | Analysis completed without errors                                            |
 | 1    | EX_USAGE       | Invalid input      | Bad flag value or missing argument                                           |
-| 2    | —              | Threshold exceeded | `--fail-above` or `--fail-risk` limit triggered                              |
+| 2    | —              | Threshold exceeded | More than `--fail-max-files` files reach the `--fail-above`/`--fail-risk` threshold |
 | 65   | EX_DATAERR     | Source corrupt     | Unparseable Go file or read failure                                          |
 | 69   | EX_UNAVAILABLE | Infrastructure     | Git not installed, not a repo, empty analysis window, or output write failed |
 | 70   | EX_SOFTWARE    | Internal bug       | Unexpected error (please report)                                             |
@@ -238,9 +239,10 @@ multiplies the two shares:
 hotspot = (complexity / maxComplexity) × (churn / maxChurn)
 ```
 
-The score is in [0, 1] and the file leading both dimensions scores 1.0. The
-scale does not shrink when more files are analyzed, so absolute thresholds
-(`--fail-above`, `--fail-risk`) stay meaningful across project sizes. Recency
+The score is in [0, 1] and the worst file always scores close to 1.0. The
+CI gate therefore counts the files at or above its threshold (`--fail-above`,
+`--fail-risk`) and exits 2 only when more than `--fail-max-files` are
+allowed. Recency
 is applied once, by the churn metric (`--recency` half-life).
 
 ## Library API
