@@ -120,7 +120,7 @@ constant 1 so schema-1 consumers keep decoding; drop it when `schema_version`
 goes to 2.
 
 `RiskBand` classifies as a **percentage of the max score** in the result set
-(critical at 66%, high at 33%, medium at 10%, low below) — relative bands
+(critical at 66%, high at 33%, medium at 10%, low below), i.e. relative bands
 with no "stable" label and no trend cap. By contrast, the `--fail-risk`
 constants (`failRiskCritical` 0.66, `failRiskHigh` 0.33, `failRiskMedium`
 0.10, `failRiskLow` 0.03) are ABSOLUTE on the max-normalized scale and must
