@@ -186,7 +186,7 @@ func TestHandleErrorOutput(t *testing.T) {
 		{"ReportRender", errors.ReportRender("op", errStub("")), "Failed to render or write the output report."},
 		{"ReportCreate", errors.ReportCreate("f.txt", errStub("")), "Failed to create the output file."},
 		{"CLIOutput", errors.CLIOutput(errStub("")), "Failed to write output to stdout."},
-		{"ThresholdExceeded", errors.ThresholdExceeded(3, 1, 0.5), "3 files reach hotspot score"},
+		{"ThresholdExceeded", errors.ThresholdExceeded(3, 1, 0.5), "More files than allowed"},
 	}
 
 	for _, tt := range tests {

@@ -153,7 +153,7 @@ func ReportCreate(path string, cause error) error {
 func ThresholdExceeded(count, allowed int, threshold float64) error {
 	return errorfamily.Newf(
 		errorfamily.Rejection, CodeThresholdExceeded,
-		"%d files reach hotspot score %.2f, more than the allowed %d",
+		"%d file(s) reach hotspot score %.2f, more than the allowed %d",
 		count, threshold, allowed,
 	).WithExitCode(exitThreshold)
 }

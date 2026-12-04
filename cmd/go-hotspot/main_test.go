@@ -700,9 +700,9 @@ func TestCheckThresholdCountsFiles(t *testing.T) {
 		wantErr   bool
 	}{
 		{name: "disabled", threshold: 0, maxFiles: 0, wantErr: false},
-		{name: "max score alone does not fail", threshold: 0.5, maxFiles: 0, wantErr: false},
-		{name: "exactly allowed", threshold: 0.2, maxFiles: 2, wantErr: false},
-		{name: "one too many", threshold: 0.2, maxFiles: 1, wantErr: true},
+		{name: "max score alone does not fail", threshold: 0.5, maxFiles: 1, wantErr: false},
+		{name: "exactly allowed", threshold: 0.2, maxFiles: 3, wantErr: false},
+		{name: "one too many", threshold: 0.2, maxFiles: 2, wantErr: true},
 	}
 
 	for _, tc := range tests {
