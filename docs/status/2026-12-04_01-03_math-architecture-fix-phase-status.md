@@ -224,6 +224,14 @@ NOT verified (named gaps):
 
 ---
 
-_Waiting for instructions. Two doc subagents are still running and may write
-README, DESIGN, AGENTS, DOMAIN_LANGUAGE, CHANGELOG, FEATURES and TODO_LIST
-after this report; nothing else is in flight._
+## Follow-up, same session (after the doc subagents)
+
+- **Docs done.** README, DESIGN, AGENTS, DOMAIN_LANGUAGE, CHANGELOG (0.5.0 block), FEATURES and TODO_LIST describe the new formula, thresholds (0.66 / 0.33 / 0.10 / 0.03), `--coupling-min-revs`, the keyword estimate and the removed trend factor. Every backticked citation in DOMAIN_LANGUAGE resolves to a Go symbol.
+- **Coupling formula confirmed at source.** `adamtornhill/code-maat` `logical_coupling.clj` computes `coupling = as-percentage(shared / average(revs))` with the true mean and applies `math/ceil` only to the displayed `average-revs`; `coupling_algos.clj` drops revisions above the max change-set size, like our mega-commit guard. One deviation found and fixed: code-maat gates on the pair's **average** revisions (`within-threshold?`), the code checked each side. `Coupling` now uses the average (test `TestCouplingMinRevsAppliesToPairAverage`, `internal/hotspot/score_test.go`).
+- **Still open:** Tornhill's own hotspot formula (question 1) was not fetched; the product form stands as my decision, not as a verified match.
+- **Helpers moved:** `scripts/summarize-fleet.sh`, `scripts/language-scale.py` replace the temporary files in `/tmp/hs-review/`.
+- **Not re-run:** GitHub CI (branch unpushed), the v0.5.0 tag.
+
+---
+
+_Waiting for instructions on the three questions above. Nothing is in flight._
