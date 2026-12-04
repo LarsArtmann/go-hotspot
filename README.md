@@ -21,12 +21,12 @@ $ go-hotspot
 
 RANK  PATH                        LANG  COMMITS  CHURN  AUTHORS  CYC   SLOC  SCORE  RISK
 1     metaengine/typed_reader.go   Go    29       1593   2        160   788   100.0  critical
-2     metaengine/store.go          Go    58       2602   3        69    465   39.0   medium
+2     metaengine/store.go          Go    58       2602   3        69    465   39.0   high
 ...
 
 ─ insights ─
 
-[high] 41% of churn is concentrated in 3 of 1543 files
+[high] 41% of churn is concentrated in 10 of 1543 files
         Concentrate refactoring and test coverage on these files first — effort
         elsewhere moves the project's risk profile far less.
         files: metaengine/typed_reader.go, metaengine/store.go, …
@@ -67,15 +67,18 @@ summary header while the insights and coupling sections remain — use
 
 2. **Temporal coupling** — Detects files that change together (hidden
    dependencies invisible in the code structure). Uses the code-maat formula:
-   `degree = sharedCommits / ceil(avg(totalCommits)) × 100`.
+   `degree = sharedCommits / avg(revisionsA, revisionsB) × 100`, where
+   revisions are the commits with at most 30 files (mega-commit guard), so
+   numerator and denominator use the same commit set.
 
 3. **Zero CGo for Go** — Uses `go/ast` from the standard library for true
    cyclomatic complexity. No C compiler needed. Code-inspector forces CGo even
    for Go, which is unnecessary.
 
-4. **Indentation-based complexity** — CodeScene's actual production approach.
-   Language-neutral, correlates well with branching/looping. Used as fallback
-   for non-Go languages.
+4. **Keyword-based complexity for non-Go**: Languages without go/ast get a
+   keyword-based estimate of McCabe: 1 + decision keywords such as
+   if/for/while/case/catch, plus `&&` and `||`. The language-neutral
+   indentation metric remains available via `--complexity indentation`.
 
 ## Install
 
@@ -134,11 +137,16 @@ go-hotspot --coupling-min-shared 3 --coupling-min-degree 50
 go-hotspot --exclude-message '^chore: auto-commit'
 ```
 
+The positional target resolves to its git working-tree root
+(`git rev-parse --show-toplevel`), so a run from a subdirectory analyzes the
+whole repository from the root and gives the same report as a run from the
+root. `--paths` prefixes are relative to that root.
+
 ### Insights
 
 Every report ends with an **insights** section that turns the raw ranking into
-recommended actions: churn concentration (the Pareto core — which few files
-carry most of the risk), high-churn/low-complexity noise, stable complex files
+recommended actions: churn concentration (what share of churn the ten most
+churned files carry), high-churn/low-complexity noise, stable complex files
 to prepare tests for, single-maintainer hotspots, hotspots that went quiet,
 and the tightest co-change pair. Insights are relative to the analyzed set,
 sorted high → low severity, and `--no-insights` hides them.
@@ -178,10 +186,11 @@ excluded). `--ext auto` includes `.templ` with this handling by default.
 | `--since-version`       |              | Analyze commits since this git tag (e.g., `v1.0.0`)                                                                                             |
 | `--sort`                | `hotspot`    | Sort: `hotspot`, `stable`, `churn`, `commits`, `complexity`, `age`                                                                              |
 | `--coupling-min-shared` | `5`          | Minimum shared commits for coupling                                                                                                             |
+| `--coupling-min-revs`   | `5`          | Minimum commits per file to count for coupling                                                                                                  |
 | `--coupling-min-degree` | `30`         | Minimum coupling degree (%)                                                                                                                     |
 | `--output`              |              | Write report to file instead of stdout                                                                                                          |
 | `--fail-above`          | `0`          | Exit with code 2 if max hotspot score exceeds this (0 = disabled)                                                                               |
-| `--fail-risk`           |              | Exit 2 if max score exceeds absolute band: `low=0.01`, `medium=0.03`, `high=0.08`, `critical=0.15` (the RISK column is relative; these are not) |
+| `--fail-risk`           |              | Exit 2 if max score exceeds absolute band: `low=0.03`, `medium=0.10`, `high=0.33`, `critical=0.66` (the RISK column is relative; these are not) |
 | `--no-header`           | `false`      | Suppress summary header (for script piping)                                                                                                     |
 | `--functions`           | `0`          | Show top N functions by hotspot score (Go only, 0 = disabled)                                                                                   |
 | `--min-commits`         | `0`          | Exclude files with fewer commits (0 = no minimum)                                                                                               |
@@ -189,21 +198,21 @@ excluded). `--ext auto` includes `.templ` with this handling by default.
 | `--exclude-message`     |              | Exclude commits whose subject matches this regex from all metrics (e.g. `'^chore: auto-commit'`)                                                |
 | `--no-insights`         | `false`      | Hide the actionable insights section                                                                                                            |
 | `--verbose`             | `false`      | Print every skipped file instead of a summary count                                                                                             |
-| `[target]`              | `.`          | Repository directory to analyze (extra arguments are rejected)                                                                                  |
+| `[target]`              | `.`          | Directory to analyze, resolved to its git working-tree root (extra arguments are rejected)                                                      |
 | `--version`             |              | Print version information and exit                                                                                                              |
 
 ### Exit Codes
 
 go-hotspot follows BSD `sysexits.h` conventions for CI/CD integration:
 
-| Code | BSD Name       | Meaning            | When                                                  |
-| ---- | -------------- | ------------------ | ----------------------------------------------------- |
-| 0    | —              | Success            | Analysis completed without errors                     |
-| 1    | EX_USAGE       | Invalid input      | Bad flag value or missing argument                    |
-| 2    | —              | Threshold exceeded | `--fail-above` or `--fail-risk` limit triggered       |
-| 65   | EX_DATAERR     | Source corrupt     | Unparseable Go file or read failure                   |
-| 69   | EX_UNAVAILABLE | Infrastructure     | Git not installed, not a repo, or output write failed |
-| 70   | EX_SOFTWARE    | Internal bug       | Unexpected error (please report)                      |
+| Code | BSD Name       | Meaning            | When                                                                         |
+| ---- | -------------- | ------------------ | ---------------------------------------------------------------------------- |
+| 0    | —              | Success            | Analysis completed without errors                                            |
+| 1    | EX_USAGE       | Invalid input      | Bad flag value or missing argument                                           |
+| 2    | —              | Threshold exceeded | `--fail-above` or `--fail-risk` limit triggered                              |
+| 65   | EX_DATAERR     | Source corrupt     | Unparseable Go file or read failure                                          |
+| 69   | EX_UNAVAILABLE | Infrastructure     | Git not installed, not a repo, empty analysis window, or output write failed |
+| 70   | EX_SOFTWARE    | Internal bug       | Unexpected error (please report)                                             |
 
 Each error prints a structured What/Why/Fix/WayOut message to stderr before exiting.
 
@@ -212,18 +221,27 @@ Each error prints a structured What/Why/Fix/WayOut message to stderr before exit
 go-hotspot combines two signals:
 
 1. **Complexity** — For Go files, true McCabe cyclomatic complexity via `go/ast`
-   (decision points + 1). For other languages, indentation-based complexity
-   (CodeScene's approach: tabs/spaces correlate with branching depth).
+   (decision points + 1). For other languages, a keyword-based estimate of
+   McCabe: 1 + decision keywords such as if/for/while/case/catch, plus `&&`
+   and `||` (Python: if/elif/for/while/except/and/or; Ruby: unless/when;
+   Rust: match arms). Bodyless Go function declarations (assembly stubs) are
+   skipped, and `select default` adds no decision point, like `switch default`.
 
 2. **Churn** — Three modes: raw commit count, raw lines changed, or
    **recency-weighted** churn (exponential decay with configurable half-life).
 
-The hotspot score normalizes both dimensions across all files in the project
-(Tornhill methodology), then multiplies them:
+The hotspot score divides each dimension by its maximum across the analyzed
+files that have both complexity > 0 and churn > 0 (Tornhill methodology), then
+multiplies the two shares:
 
 ```
-hotspot = normalized(complexity) × normalized(recency-weighted churn)
+hotspot = (complexity / maxComplexity) × (churn / maxChurn)
 ```
+
+The score is in [0, 1] and the file leading both dimensions scores 1.0. The
+scale does not shrink when more files are analyzed, so absolute thresholds
+(`--fail-above`, `--fail-risk`) stay meaningful across project sizes. Recency
+is applied once, by the churn metric (`--recency` half-life).
 
 ## Library API
 
@@ -232,18 +250,23 @@ The analysis pipeline is currently **module-internal** (`internal/` packages):
 
 A public library API is a [ROADMAP](ROADMAP.md) item. Until then, go-hotspot is
 a CLI tool. To embed the analysis in your own Go project today, vendor the
-relevant source files from `internal/`.
+relevant source files from `internal/`. The snippet below is illustrative: the
+packages live under `internal/`, so they cannot be imported outside the module.
 
 ```go
 history, _ := git.Collect(ctx, git.Options{Since: "1 year ago", HalfLifeDay: 180}, time.Now())
 complexities := make(map[string]complexity.FileComplexity)
 for path := range history.Files {
-    complexities[path] = complexity.Analyze(path)
+    fc, err := complexity.Analyze(path)
+    if err != nil {
+        continue // unreadable or unparseable file
+    }
+    complexities[path] = fc
 }
 results := hotspot.Score(history, complexities, hotspot.ScoreOptions{
     Complexity: hotspot.MetricCyclomatic,
     Churn:      hotspot.ChurnWeighted,
-}, time.Now())
+})
 ```
 
 ## License
