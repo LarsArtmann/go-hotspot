@@ -186,7 +186,7 @@ excluded). `--ext auto` includes `.templ` with this handling by default.
 | `--since-version`       |              | Analyze commits since this git tag (e.g., `v1.0.0`)                                                                                             |
 | `--sort`                | `hotspot`    | Sort: `hotspot`, `stable`, `churn`, `commits`, `complexity`, `age`                                                                              |
 | `--coupling-min-shared` | `5`          | Minimum shared commits for coupling                                                                                                             |
-| `--coupling-min-revs`   | `5`          | Minimum commits per file to count for coupling                                                                                                  |
+| `--coupling-min-revs`   | `5`          | Minimum average commits of a file pair to count for coupling                                                                                                 |
 | `--coupling-min-degree` | `30`         | Minimum coupling degree (%)                                                                                                                     |
 | `--output`              |              | Write report to file instead of stdout                                                                                                          |
 | `--fail-above`          | `0`          | Exit with code 2 if max hotspot score exceeds this (0 = disabled)                                                                               |

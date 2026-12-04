@@ -62,7 +62,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 	paths := fs.String("paths", "", "comma-separated path prefixes to include (default: all)")
 	noCoupling := fs.Bool("no-coupling", false, "skip temporal coupling analysis")
 	couplingMinShared := fs.Int("coupling-min-shared", 5, "minimum shared commits for temporal coupling")
-	couplingMinRevs := fs.Int("coupling-min-revs", 5, "minimum commits per file to count for temporal coupling")
+	couplingMinRevs := fs.Int("coupling-min-revs", 5, "minimum average commits of a file pair to count for temporal coupling")
 	couplingMinDegree := fs.Float64("coupling-min-degree", 30, "minimum coupling degree (%)")
 	sortOrder := fs.String("sort", "hotspot", "sort order: hotspot|stable|churn|commits|complexity|age")
 	output := fs.String("output", "", "write report to file instead of stdout")

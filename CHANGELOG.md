@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **`risk` field in JSON and CSV** (per-file band: critical/high/medium/low, relative to the max score). Consumers no longer re-derive band thresholds from the max hotspot themselves.
-- **`--coupling-min-revs <int>`** (default 5), code-maat's separate `--min-revs` option: minimum revisions per file before a coupling pair is reported. Previously conflated with `--coupling-min-shared`.
+- **`--coupling-min-revs <int>`** (default 5), code-maat's separate `--min-revs` option: minimum average revisions of a pair before it is reported. Previously conflated with `--coupling-min-shared`.
 - **`scripts/measure-fleet.sh`** (`<binary> [count] [repos-dir]`): measures the hotspot score scale across local fleet repositories and prints per-repo max score and risk-band distribution.
 - **Runs from a repository subdirectory** now analyze the whole repository: the working-tree root is resolved (`git rev-parse --show-toplevel`) and entered before collection, replacing the old empty-report behavior.
 - **Rename-chain history**: `a → b → c` renames are followed to the newest path, so commits from before a rename count for the file that exists today.

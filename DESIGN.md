@@ -83,7 +83,7 @@ can be added later as an optional build tag for non-Go cyclomatic complexity.
 - revs are each file's coupling-eligible revisions (CouplingRevs): the commits
   with at most 30 files, the same commit set the shared count comes from
 - Thresholds: min 5 shared commits (`--coupling-min-shared`), min 5 revisions
-  per file (`--coupling-min-revs`), min 30% degree (`--coupling-min-degree`)
+  on average per pair (`--coupling-min-revs`), min 30% degree (`--coupling-min-degree`)
   (code-maat defaults)
 
 ### FunctionResult (function-level hotspot)
