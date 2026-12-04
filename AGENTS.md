@@ -133,9 +133,9 @@ ceil; code-maat applies `math/ceil` only to its displayed average-revs
 column). The revs are `FileChurn.CouplingRevs`: commits with at most
 `maxCouplingFiles` (30) files, the same set the shared counts come from.
 A pair is reported when shared commits reach `MinSharedCommits` (default 5),
-each file has at least `MinRevs` coupling-eligible revisions (default 5,
-flag `--coupling-min-revs`; the code checks revsA and revsB individually,
-not the pair average), and the degree reaches `MinDegree` (default 30%).
+the pair's average revision count reaches `MinRevs` (default 5, flag
+`--coupling-min-revs`; code-maat's `within-threshold?` gates on the
+average, not on each side), and the degree reaches `MinDegree` (default 30%).
 `CommitsWith` stores each pair once, under the lexicographically smaller
 path, so the `Coupling` loop reads every pair in one direction only.
 
