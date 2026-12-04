@@ -319,7 +319,7 @@ func TestCouplingMinRevsAppliesToPairAverage(t *testing.T) {
 	})
 
 	pairs := Coupling(history, CouplingOptions{MinSharedCommits: 2, MinRevs: 5, MinDegree: 0})
-	if len(pairs) != 1 || pairs[0].Degree != 100.0/3.0 {
+	if len(pairs) != 1 || math.Abs(pairs[0].Degree-100.0/3.0) > 1e-9 {
 		t.Fatalf("got %+v, want one pair at degree %.3f", pairs, 100.0/3.0)
 	}
 
