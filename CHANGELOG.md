@@ -7,13 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
 ### Added
 
-- Nothing yet.
+- **`risk` field in JSON and CSV** (per-file band: critical/high/medium/low, relative to the max score). Consumers no longer re-derive band thresholds from the max hotspot themselves.
+- **`--coupling-min-revs <int>`** (default 5), code-maat's separate `--min-revs` option: minimum revisions per file before a coupling pair is reported. Previously conflated with `--coupling-min-shared`.
+- **`scripts/measure-fleet.sh`** (`<binary> [count] [repos-dir]`): measures the hotspot score scale across local fleet repositories and prints per-repo max score and risk-band distribution.
+- **Runs from a repository subdirectory** now analyze the whole repository: the working-tree root is resolved (`git rev-parse --show-toplevel`) and entered before collection, replacing the old empty-report behavior.
+- **Rename-chain history**: `a → b → c` renames are followed to the newest path, so commits from before a rename count for the file that exists today.
+- **Non-ASCII paths**: git runs with `core.quotePath=false` and any still-quoted paths are unquoted, so paths like `café.go` are analyzed instead of silently dropped.
+- **Mailmap-resolved author names** (`%aN`): one person committing under two names counts as one author.
+- **Empty analysis window** returns the typed `GitNoCommits` error instead of an empty "(no files match the current filters)" report.
+
+### Changed
+
+- **Hotspot score is max-normalized**: `hotspot = (cx/maxCx) × (ch/maxCh)` replaces sum normalization. The scale no longer shrinks with file count (fleet max score ranged 1e-05 to 0.36 before, 0.16 to 1.0 after); the ranking is unchanged.
+- **Churn trend factor removed**: recency is applied once, by `--recency` (weighted churn). `trend_factor` stays in the JSON as a constant 1 so schema-1 consumers keep decoding.
+- **`--fail-risk` thresholds recalibrated** to the new scale: critical 0.66, high 0.33, medium 0.10, low 0.03 (the old absolute values were unreachable for real repositories). Keep in sync with README.
+- **Coupling degree uses the true mean and coupling-eligible revisions**: `degree = shared / avg(revs) × 100` (no ceil), where revs count only commits touching at most 30 files, matching code-maat.
+- **Non-Go cyclomatic is a keyword-based McCabe estimate** (decision-point keywords per language) instead of the indentation formula, which scored JS/TS 6-8x Go per line.
+- **Function shares use decision points**: `--functions` distributes a file's hotspot by each function's cyclomatic minus its base path, so per-function scores sum to the file's score.
+- **`--min-commits` and `--author` are applied before scoring and coupling**, so both tables describe the same file set and scores are normalized over exactly the reported files.
+- **Churn-concentration insight reports a fixed ten files** instead of a "top 5% (min 3)" share that grew with repository size.
 
 ### Fixed
 
-- Nothing yet.
+- **Panic on bodyless Go function declarations** (assembly-implemented functions have no AST body).
+- **`select` with only a `default` case no longer adds phantom complexity**, consistent with `switch`'s `default` handling.
+- **`isCommentLine` misclassification**: `*p = x` and `#include` lines are no longer treated as comments (SLOC undercount).
+- **CSV `hotspot` printed 0.000000 for most rows** in larger repositories (an artifact of the sum-normalized scale).
+- **templ.go lint failures in CI** (unused `strings.HasPrefix` result, named returns).
+- **Misleading "file(s) no longer exist on disk" when invoked from a subdirectory**: fixed by repository-root resolution; the message no longer blames the repository for a path bug.
 
 ## [0.4.0] - 2026-10-09
 
