@@ -62,24 +62,24 @@ NOT verified (named gaps):
 
 ## a) FULLY DONE
 
-| # | Item | Evidence |
-| - | ---- | -------- |
-| 1 | Workspace preflight (tree, git status, README, AGENTS, examples, go.mod) | two bash rounds |
-| 2 | Full read of all non-test source and the three design docs | see scope line |
-| 3 | Baseline build/vet/test confirmed green locally | `go test ./...` all ok |
-| 4 | code-maat coupling algorithm read at source; go-hotspot's deviations identified (see d/#3) | `logical_coupling.clj`, `coupling_algos.clj`, `cmd_line.clj` |
-| 5 | Downstream JSON contract understood (schema_version pinned to 1, absolute band thresholds duplicated in overview) | `overview/internal/server/hotspot_{types,source}.go` |
-| 6 | Fleet measurement of raw score scale (70 repos) and language scale mismatch (6 repos) | section d/#1, d/#4 |
-| 7 | Subdirectory bug reproduced | section d/#6 |
+| # | Item                                                                                                              | Evidence                                                     |
+| - | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 1 | Workspace preflight (tree, git status, README, AGENTS, examples, go.mod)                                          | two bash rounds                                              |
+| 2 | Full read of all non-test source and the three design docs                                                        | see scope line                                               |
+| 3 | Baseline build/vet/test confirmed green locally                                                                   | `go test ./...` all ok                                       |
+| 4 | code-maat coupling algorithm read at source; go-hotspot's deviations identified (see d/#3)                        | `logical_coupling.clj`, `coupling_algos.clj`, `cmd_line.clj` |
+| 5 | Downstream JSON contract understood (schema_version pinned to 1, absolute band thresholds duplicated in overview) | `overview/internal/server/hotspot_{types,source}.go`         |
+| 6 | Fleet measurement of raw score scale (70 repos) and language scale mismatch (6 repos)                             | section d/#1, d/#4                                           |
+| 7 | Subdirectory bug reproduced                                                                                       | section d/#6                                                 |
 
 ## b) PARTIALLY DONE
 
-| # | Item | What is missing |
-| - | ---- | --------------- |
-| 1 | RESEARCH: methodology | code-maat done; Tornhill formula + churn guidance unconfirmed (rate limit, branch lookup failed) |
-| 2 | VERIFY: reproduce each defect | 1 of 7 reproduced empirically (subdir); the other 6 are source-reasoned only |
-| 3 | Fix plan | draft list exists in the session todo list; not reflected against tests, not decided |
-| 4 | Consumer impact analysis | overview read; no other consumers checked beyond a filename grep (only docs hit) |
+| # | Item                          | What is missing                                                                                  |
+| - | ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| 1 | RESEARCH: methodology         | code-maat done; Tornhill formula + churn guidance unconfirmed (rate limit, branch lookup failed) |
+| 2 | VERIFY: reproduce each defect | 1 of 7 reproduced empirically (subdir); the other 6 are source-reasoned only                     |
+| 3 | Fix plan                      | draft list exists in the session todo list; not reflected against tests, not decided             |
+| 4 | Consumer impact analysis      | overview read; no other consumers checked beyond a filename grep (only docs hit)                 |
 
 ## c) NOT STARTED
 
@@ -110,21 +110,21 @@ scales with roughly `1/N²` (N = files analyzed).
 
 Measured, 70 fleet repos, overview's invocation:
 
-| Repo | Files | Max raw hotspot | Rows that print `0.000000` in CSV |
-| ---- | ----- | --------------- | --------------------------------- |
-| BuildFlow | 1224 | 1.56e-05 | 1050 (86%) |
-| CV | 1103 | 4.08e-04 | 923 (84%) |
-| DiscordSync | 962 | 4.66e-04 | 847 (88%) |
-| cqrs-htmx | 735 | 1.50e-04 | 555 (76%) |
-| ast-state-analyzer | 662 | 9.72e-05 | 390 |
-| art-dupl | 436 | 1.56e-04 | 269 (62%) |
-| ai-task-prioritizer | 295 | 8.17e-03 | 171 |
-| ActaFlow | 279 | 1.48e-04 | 189 |
-| cmdguard | 70 | 1.04e-03 | 32 |
-| book-me | 14 | 5.43e-02 | 0 |
-| ai-nix-benchmark | 16 | 2.00e-02 | 2 |
-| clipboard-monitor | 5 | 6.80e-02 | 0 |
-| company-master-data | 1 | 3.64e-01 | 0 |
+| Repo                | Files | Max raw hotspot | Rows that print `0.000000` in CSV |
+| ------------------- | ----- | --------------- | --------------------------------- |
+| BuildFlow           | 1224  | 1.56e-05        | 1050 (86%)                        |
+| CV                  | 1103  | 4.08e-04        | 923 (84%)                         |
+| DiscordSync         | 962   | 4.66e-04        | 847 (88%)                         |
+| cqrs-htmx           | 735   | 1.50e-04        | 555 (76%)                         |
+| ast-state-analyzer  | 662   | 9.72e-05        | 390                               |
+| art-dupl            | 436   | 1.56e-04        | 269 (62%)                         |
+| ai-task-prioritizer | 295   | 8.17e-03        | 171                               |
+| ActaFlow            | 279   | 1.48e-04        | 189                               |
+| cmdguard            | 70    | 1.04e-03        | 32                                |
+| book-me             | 14    | 5.43e-02        | 0                                 |
+| ai-nix-benchmark    | 16    | 2.00e-02        | 2                                 |
+| clipboard-monitor   | 5     | 6.80e-02        | 0                                 |
+| company-master-data | 1     | 3.64e-01        | 0                                 |
 
 Consequences, all confirmed by the numbers:
 
@@ -153,8 +153,8 @@ Consequences, all confirmed by the numbers:
   recency-decayed (`Weighted`, half-life 180 d). The trend factor
   `1/(1 + age/span)` is a second decay clock with no flag and no relation to
   `--recency`.
-- **Window-censored span.** `FirstTouch` is the first touch *inside the
-  window*. With `--since 30.days` every span is ≤ 30 − age, so any file not
+- **Window-censored span.** `FirstTouch` is the first touch _inside the
+  window_. With `--since 30.days` every span is ≤ 30 − age, so any file not
   touched in the last ~21 days is capped to `low` regardless of score.
 - **Wall-clock reference.** It uses `now`, not the window end. With
   `--until "1 year ago"` every file's factor is ≤ 0.5 → nothing can be
@@ -197,15 +197,15 @@ README, DESIGN.md, DOMAIN_LANGUAGE.md and `coupling.go:35-39` claim the
 Go gets true McCabe via `go/ast`; every other language gets
 `Indentation/4 + 1` (`counter.go:77`). Measured with `--ext auto`:
 
-| Repo | Language | Files | Share of SLOC | Share of complexity mass | Median CYC / 100 SLOC |
-| ---- | -------- | ----- | ------------- | ------------------------ | --------------------- |
-| CV | Go | 1000 | 87.6 % | 53.0 % | 15 |
-| CV | TypeScript | 49 | 6.1 % | 26.5 % | 86 |
-| CV | JavaScript | 16 | 2.7 % | 19.1 % | 125 |
-| cqrs-htmx | Go | 706 | 91.4 % | 68.8 % | 16 |
-| cqrs-htmx | JavaScript | 6 | 2.9 % | 18.3 % | 118 |
-| ai-task-prioritizer | Go | 281 | 95.2 % | 74.8 % | 14 |
-| ai-task-prioritizer | JavaScript | 7 | 2.9 % | 23.9 % | 121 |
+| Repo                | Language   | Files | Share of SLOC | Share of complexity mass | Median CYC / 100 SLOC |
+| ------------------- | ---------- | ----- | ------------- | ------------------------ | --------------------- |
+| CV                  | Go         | 1000  | 87.6 %        | 53.0 %                   | 15                    |
+| CV                  | TypeScript | 49    | 6.1 %         | 26.5 %                   | 86                    |
+| CV                  | JavaScript | 16    | 2.7 %         | 19.1 %                   | 125                   |
+| cqrs-htmx           | Go         | 706   | 91.4 %        | 68.8 %                   | 16                    |
+| cqrs-htmx           | JavaScript | 6     | 2.9 %         | 18.3 %                   | 118                   |
+| ai-task-prioritizer | Go         | 281   | 95.2 %        | 74.8 %                   | 14                    |
+| ai-task-prioritizer | JavaScript | 7     | 2.9 %         | 23.9 %                   | 121                   |
 
 JS/TS files carry 6–8× the complexity weight per line and ~19× per file
 (median 188 vs 10). In mixed repos the top-10 is routinely 10/10 non-Go
@@ -237,7 +237,7 @@ declaration (`func Syscall(...)` with a `.s` file) should panic the tool.
 
 ### #8 Rename chains lose history; non-ASCII paths silently dropped — MEDIUM (UNVERIFIED)
 
-`-M` plus `normalizeRename` maps `old => new` to the name *at that commit*;
+`-M` plus `normalizeRename` maps `old => new` to the name _at that commit_;
 after `a → b → c`, commits before the first rename are attributed to `a`
 and `b`, neither of which exists on disk → dropped. Quoted paths
 (`core.quotePath`, e.g. `caf\303\251.go`) are never unquoted → never found
@@ -361,10 +361,10 @@ library examples cwd-dependent.
     README example; fix the "no absolute thresholds" comment.
 33. Re-evaluate `--include-tests=true` default against the methodology.
 34. Address the lines-as-churn root cause behind the trend factor (e.g.
-   exclude creation from churn, or default to commits).
+    exclude creation from churn, or default to commits).
 35. Update golden files and all pinned tests for the new scales.
 36. Add property tests: score in [0,1], shares sum to 1, scale invariance
-   under adding files.
+    under adding files.
 37. HARVEST this section into `TODO_LIST.md` / `ROADMAP.md`.
 38. Write the brutal-self-review HTML report once fixes land.
 39. Delete the stale root binary `go-hotspot` (8.6 MB, Sep 15) and the

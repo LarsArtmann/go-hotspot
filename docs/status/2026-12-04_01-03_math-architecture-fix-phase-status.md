@@ -52,29 +52,29 @@ NOT verified (named gaps):
 
 ## a) FULLY DONE
 
-| # | Item | Evidence |
-| - | ---- | -------- |
-| 1 | Score scale: max-normalization, maxima only over files with both complexity and churn | `score.go` `Score`; tests `TestScoreMaxNormalized`, `TestScoreZeroChurnFileDoesNotSetScale` |
-| 2 | Trend factor removed from score and `RiskBand`; "stable" band gone; JSON `trend_factor` kept as constant 1 | `TestScoreIgnoresBurstPattern`, golden `json.txt` |
-| 3 | `--fail-risk` recalibrated to 0.66 / 0.33 / 0.10 / 0.03 | `main.go` constants, `TestParseFailRisk`, fleet table above |
-| 4 | Coupling: true mean (no `ceil`), revisions = commits ≤ 30 files, `MinRevs` option, `--coupling-min-revs` flag, pairs stored once | `coupling.go`, `collector.go` `flushCoupling`, 5 new tests |
-| 5 | `RankFunctions` shares by decision points, sums to the file score | `TestRankFunctionsSharesSumToFileHotspot` |
-| 6 | Complexity: nil `fn.Body` guard, `select default` not counted, language-aware comments, keyword-based non-Go estimate, templ.go lint fix | `internal/complexity` (subagent), package tests + lint clean |
-| 7 | Collector: repo root via `git rev-parse --show-toplevel`, rename chains, `core.quotePath=false` + unquote, `%aN`, `LC_ALL=C` | `cmd/go-hotspot/regression_test.go` |
-| 8 | Pipeline: `--min-commits`/`--author` pruned before scoring and coupling; empty window returns `GitNoCommits` | `pruneHistory`, `TestListFiltersApplyToScoresAndCoupling`, `TestEmptyWindowIsNoCommits` |
-| 9 | `risk` field added to JSON and CSV; contract test and goldens updated | `contract_test.go`, `testdata/golden` |
-| 10 | Concentration insight fixed to the ten most churned files; "no absolute thresholds" comment corrected | `insights.go` |
-| 11 | `scripts/measure-fleet.sh` committed; `examples/basic` compiles again; flake version 0.5.0 | `scripts/`, `flake.nix` |
+| #  | Item                                                                                                                                     | Evidence                                                                                    |
+| -- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1  | Score scale: max-normalization, maxima only over files with both complexity and churn                                                    | `score.go` `Score`; tests `TestScoreMaxNormalized`, `TestScoreZeroChurnFileDoesNotSetScale` |
+| 2  | Trend factor removed from score and `RiskBand`; "stable" band gone; JSON `trend_factor` kept as constant 1                               | `TestScoreIgnoresBurstPattern`, golden `json.txt`                                           |
+| 3  | `--fail-risk` recalibrated to 0.66 / 0.33 / 0.10 / 0.03                                                                                  | `main.go` constants, `TestParseFailRisk`, fleet table above                                 |
+| 4  | Coupling: true mean (no `ceil`), revisions = commits ≤ 30 files, `MinRevs` option, `--coupling-min-revs` flag, pairs stored once         | `coupling.go`, `collector.go` `flushCoupling`, 5 new tests                                  |
+| 5  | `RankFunctions` shares by decision points, sums to the file score                                                                        | `TestRankFunctionsSharesSumToFileHotspot`                                                   |
+| 6  | Complexity: nil `fn.Body` guard, `select default` not counted, language-aware comments, keyword-based non-Go estimate, templ.go lint fix | `internal/complexity` (subagent), package tests + lint clean                                |
+| 7  | Collector: repo root via `git rev-parse --show-toplevel`, rename chains, `core.quotePath=false` + unquote, `%aN`, `LC_ALL=C`             | `cmd/go-hotspot/regression_test.go`                                                         |
+| 8  | Pipeline: `--min-commits`/`--author` pruned before scoring and coupling; empty window returns `GitNoCommits`                             | `pruneHistory`, `TestListFiltersApplyToScoresAndCoupling`, `TestEmptyWindowIsNoCommits`     |
+| 9  | `risk` field added to JSON and CSV; contract test and goldens updated                                                                    | `contract_test.go`, `testdata/golden`                                                       |
+| 10 | Concentration insight fixed to the ten most churned files; "no absolute thresholds" comment corrected                                    | `insights.go`                                                                               |
+| 11 | `scripts/measure-fleet.sh` committed; `examples/basic` compiles again; flake version 0.5.0                                               | `scripts/`, `flake.nix`                                                                     |
 
 ## b) PARTIALLY DONE
 
-| # | Item | What is missing |
-| - | ---- | --------------- |
-| 1 | Docs update (README, DESIGN) | subagent running, nothing written |
-| 2 | Docs update (AGENTS, DOMAIN_LANGUAGE, CHANGELOG, FEATURES, TODO_LIST) | subagent running, nothing written |
-| 3 | Research | code-maat verified earlier; Tornhill formula not |
-| 4 | Measurement tooling | `measure-fleet.sh` is in the repo; the distribution and language-share helpers (`dist.sh`, `lang.py`) live in `/tmp/hs-review` and will be lost |
-| 5 | Consumer contract | `risk` is emitted; overview still uses its own thresholds |
+| # | Item                                                                  | What is missing                                                                                                                                 |
+| - | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | Docs update (README, DESIGN)                                          | subagent running, nothing written                                                                                                               |
+| 2 | Docs update (AGENTS, DOMAIN_LANGUAGE, CHANGELOG, FEATURES, TODO_LIST) | subagent running, nothing written                                                                                                               |
+| 3 | Research                                                              | code-maat verified earlier; Tornhill formula not                                                                                                |
+| 4 | Measurement tooling                                                   | `measure-fleet.sh` is in the repo; the distribution and language-share helpers (`dist.sh`, `lang.py`) live in `/tmp/hs-review` and will be lost |
+| 5 | Consumer contract                                                     | `risk` is emitted; overview still uses its own thresholds                                                                                       |
 
 ## c) NOT STARTED
 
