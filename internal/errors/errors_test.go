@@ -80,7 +80,7 @@ func TestConstructors(t *testing.T) {
 		},
 		{
 			name:     "ThresholdExceeded",
-			err:      errors.ThresholdExceeded(42.5, 30.0),
+			err:      errors.ThresholdExceeded(3, 1, 0.5),
 			wantCode: errors.CodeThresholdExceeded,
 			wantKind: errorfamily.Rejection,
 		},
@@ -128,7 +128,7 @@ func TestExitCodes(t *testing.T) {
 		{"AnalysisParse", errors.AnalysisParse("f.go", errStub("")), 65},
 		{"ReportRender", errors.ReportRender("op", errStub("")), 69},
 		{"ReportCreate", errors.ReportCreate("f.txt", errStub("")), 69},
-		{"ThresholdExceeded", errors.ThresholdExceeded(1.0, 0.5), 2},
+		{"ThresholdExceeded", errors.ThresholdExceeded(3, 1, 0.5), 2},
 		{"CLIOutput", errors.CLIOutput(errStub("")), 69},
 		{"plain error", errStub("boom"), 75},
 	}
@@ -147,7 +147,7 @@ func TestExitCodes(t *testing.T) {
 func TestThresholdExceededMessage(t *testing.T) {
 	t.Parallel()
 
-	err := errors.ThresholdExceeded(42.5, 30.0)
+	err := errors.ThresholdExceeded(3, 1, 0.5)
 	if msg := err.Error(); msg == "" {
 		t.Error("Error() should not be empty")
 	}
@@ -186,7 +186,7 @@ func TestHandleErrorOutput(t *testing.T) {
 		{"ReportRender", errors.ReportRender("op", errStub("")), "Failed to render or write the output report."},
 		{"ReportCreate", errors.ReportCreate("f.txt", errStub("")), "Failed to create the output file."},
 		{"CLIOutput", errors.CLIOutput(errStub("")), "Failed to write output to stdout."},
-		{"ThresholdExceeded", errors.ThresholdExceeded(1.0, 0.5), "maximum hotspot score exceeds"},
+		{"ThresholdExceeded", errors.ThresholdExceeded(3, 1, 0.5), "3 files reach hotspot score"},
 	}
 
 	for _, tt := range tests {

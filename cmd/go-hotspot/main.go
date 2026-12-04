@@ -70,12 +70,25 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 	couplingMinDegree := fs.Float64("coupling-min-degree", 30, "minimum coupling degree (%)")
 	sortOrder := fs.String("sort", "hotspot", "sort order: hotspot|stable|churn|commits|complexity|age")
 	output := fs.String("output", "", "write report to file instead of stdout")
-	failAbove := fs.Float64("fail-above", 0, "exit with code 2 if max hotspot score exceeds this (0 = disabled)")
+	failAbove := fs.Float64(
+		"fail-above",
+		0,
+		"exit with code 2 if more than --fail-max-files files reach this score (0 = disabled)",
+	)
+	failMaxFiles := fs.Int(
+		"fail-max-files",
+		defaultFailMaxFiles,
+		"number of files allowed to reach the --fail-above or --fail-risk score",
+	)
 	minCommits := fs.Int("min-commits", 0, "exclude files with fewer commits (0 = no minimum)")
 	author := fs.String("author", "", "show only files touched by this git author")
 	fs.Bool("version", false, "print version information and exit")
 	noHeader := fs.Bool("no-header", false, "suppress summary header (for script piping)")
-	failRisk := fs.String("fail-risk", "", "exit 2 if max score exceeds absolute band: low|medium|high|critical")
+	failRisk := fs.String(
+		"fail-risk",
+		"",
+		"exit 2 if more than --fail-max-files files reach an absolute band: low|medium|high|critical",
+	)
 	sinceVersion := fs.String("since-version", "", "analyze commits since this git tag (e.g., v1.0.0)")
 	functions := fs.Int("functions", 0, "show top N functions by hotspot score (0 = disabled, Go only)")
 	noInsights := fs.Bool("no-insights", false, "hide the actionable insights section")
@@ -236,8 +249,8 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, now time.Tim
 		}
 	}
 
-	// 8. Fail-above threshold check (--fail-risk overrides --fail-above if set).
-	if err := checkThreshold(results, failThreshold(*failAbove, *failRisk)); err != nil {
+	// 8. Threshold check (--fail-risk overrides --fail-above if set).
+	if err := checkThreshold(results, failThreshold(*failAbove, *failRisk), *failMaxFiles); err != nil {
 		return err //nolint:erraudit // checkThreshold classifies via apierrors.ThresholdExceeded
 	}
 
@@ -453,15 +466,26 @@ func renderReport(
 	return nil
 }
 
-// checkThreshold returns a threshold-exceeded error if the max hotspot score
-// surpasses the configured limit. A limit of 0 disables the check.
-func checkThreshold(results []hotspot.Result, failAbove float64) error {
+// defaultFailMaxFiles is how many files may reach the --fail-above or
+// --fail-risk score before a run fails.
+const defaultFailMaxFiles = 10
+
+// checkThreshold returns a threshold-exceeded error if more than maxFiles
+// results reach the score limit. A limit of 0 disables the check.
+func checkThreshold(results []hotspot.Result, failAbove float64, maxFiles int) error {
 	if failAbove <= 0 {
 		return nil
 	}
 
-	if maxScore := hotspot.MaxHotspot(results); maxScore > failAbove {
-		return apierrors.ThresholdExceeded(maxScore, failAbove)
+	reaching := 0
+	for _, result := range results {
+		if result.Hotspot >= failAbove {
+			reaching++
+		}
+	}
+
+	if reaching > maxFiles {
+		return apierrors.ThresholdExceeded(reaching, maxFiles, failAbove)
 	}
 
 	return nil

@@ -147,12 +147,13 @@ func ReportCreate(path string, cause error) error {
 
 // --- Threshold (Rejection with WithExitCode(2) for CI/CD) ------------------
 
-// ThresholdExceeded signals that the max hotspot score exceeded the configured
-// threshold (set via --fail-above or --fail-risk). Uses exit code 2 for CI/CD.
-func ThresholdExceeded(score, limit float64) error {
+// ThresholdExceeded signals that more files than allowed reach the configured
+// score threshold (set via --fail-above or --fail-risk). Uses exit code 2 for
+// CI/CD.
+func ThresholdExceeded(count, allowed int, threshold float64) error {
 	return errorfamily.Newf(
 		errorfamily.Rejection, CodeThresholdExceeded,
-		"max hotspot score %.6f exceeds threshold %.6f",
-		score, limit,
+		"%d files reach hotspot score %.2f, more than the allowed %d",
+		count, threshold, allowed,
 	).WithExitCode(exitThreshold)
 }

@@ -63,9 +63,9 @@ jobs:
 
   # Dogfooding: run go-hotspot on itself. Full history is required for
   # churn/coupling analysis, so fetch-depth must be 0. --fail-risk high
-  # (absolute threshold 0.08) gates on regressions without being overly
-  # strict. --recency 0 disables time decay so the gate stays stable over
-  # time instead of weakening as commits age.
+  # fails the job when more than 10 files reach a third of the top score.
+  # --recency 0 disables time decay so the gate stays stable over time
+  # instead of weakening as commits age.
   hotspot:
     runs-on: ubuntu-latest
     steps:

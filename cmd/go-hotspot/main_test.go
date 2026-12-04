@@ -284,7 +284,13 @@ func TestExitCodeGitFailure(t *testing.T) { //nolint:paralleltest // uses t.Chdi
 func TestExitCodeThreshold(t *testing.T) { //nolint:paralleltest // uses t.Chdir via setupMiniRepo
 	setupMiniRepo(t)
 
-	err := run(context.Background(), []string{"--fail-above", "0.000001"}, io.Discard, io.Discard, time.Now())
+	err := run(
+		context.Background(),
+		[]string{"--fail-above", "0.000001", "--fail-max-files", "0"},
+		io.Discard,
+		io.Discard,
+		time.Now(),
+	)
 	if err == nil {
 		t.Fatal("expected threshold-exceeded error")
 	}
@@ -666,13 +672,47 @@ func TestNoHeader(t *testing.T) { //nolint:paralleltest // uses t.Chdir via setu
 func TestFailRiskCritical(t *testing.T) { //nolint:paralleltest // uses t.Chdir via setupMiniRepo
 	setupMiniRepo(t)
 
-	err := run(context.Background(), []string{"--fail-risk", "critical"}, io.Discard, io.Discard, time.Now())
+	err := run(
+		context.Background(),
+		[]string{"--fail-risk", "critical", "--fail-max-files", "0"},
+		io.Discard,
+		io.Discard,
+		time.Now(),
+	)
 	if err == nil {
 		t.Fatal("expected threshold-exceeded error")
 	}
 
 	if code := apierrors.ExitCode(err); code != 2 {
 		t.Errorf("ExitCode = %d, want 2 (threshold via --fail-risk)", code)
+	}
+}
+
+func TestCheckThresholdCountsFiles(t *testing.T) {
+	t.Parallel()
+
+	results := []hotspot.Result{{Hotspot: 1}, {Hotspot: 0.4}, {Hotspot: 0.2}, {Hotspot: 0}}
+
+	tests := []struct {
+		name      string
+		threshold float64
+		maxFiles  int
+		wantErr   bool
+	}{
+		{name: "disabled", threshold: 0, maxFiles: 0, wantErr: false},
+		{name: "max score alone does not fail", threshold: 0.5, maxFiles: 0, wantErr: false},
+		{name: "exactly allowed", threshold: 0.2, maxFiles: 2, wantErr: false},
+		{name: "one too many", threshold: 0.2, maxFiles: 1, wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := checkThreshold(results, tc.threshold, tc.maxFiles); (err != nil) != tc.wantErr {
+				t.Errorf("checkThreshold(%v, %d) error = %v, wantErr %v", tc.threshold, tc.maxFiles, err, tc.wantErr)
+			}
+		})
 	}
 }
 
