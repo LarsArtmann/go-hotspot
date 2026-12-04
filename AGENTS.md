@@ -113,8 +113,11 @@ are taken over files that have BOTH complexity > 0 and churn > 0, so a
 branch-free bundle or a pure rename (zero churn) cannot squash the scale;
 division by zero (empty/all-zero project) returns 0. Scores stay in [0, 1]
 but are NOT sum-normalized anymore: the scale does not shrink as files are
-added, which keeps `--fail-above`/`--fail-risk` meaningful across project
-sizes. The ranking is identical to the old sum-normalized ranking.
+added. The ranking is identical to the old sum-normalized ranking. The
+worst file always scores close to 1.0, so the `--fail-above`/`--fail-risk`
+gates do not test the max score: they count the files at or above the
+threshold and exit 2 when more than `--fail-max-files` (default 10) are
+allowed.
 
 The churn trend factor was removed: recency is applied exactly once, by the
 churn metric (`--recency` half-life). `trend_factor` remains in the JSON as a

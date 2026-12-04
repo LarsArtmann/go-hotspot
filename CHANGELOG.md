@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **Hotspot score is max-normalized**: `hotspot = (cx/maxCx) × (ch/maxCh)` replaces sum normalization. The scale no longer shrinks with file count (fleet max score ranged 1e-05 to 0.36 before, 0.16 to 1.0 after); the ranking is unchanged.
 - **Churn trend factor removed**: recency is applied once, by `--recency` (weighted churn). `trend_factor` stays in the JSON as a constant 1 so schema-1 consumers keep decoding.
-- **`--fail-risk` thresholds recalibrated** to the new scale: critical 0.66, high 0.33, medium 0.10, low 0.03 (the old absolute values were unreachable for real repositories). Keep in sync with README.
+- **CI gate is count-based**: `--fail-above`/`--fail-risk` exit 2 only when more than `--fail-max-files` files reach the threshold (new flag, default 10). `--fail-risk` band values stay critical 0.66, high 0.33, medium 0.10, low 0.03 (absolute, kept in sync with README).
 - **Coupling degree uses the true mean and coupling-eligible revisions**: `degree = shared / avg(revs) × 100` (no ceil), where revs count only commits touching at most 30 files, matching code-maat.
 - **Non-Go cyclomatic is a keyword-based McCabe estimate** (decision-point keywords per language) instead of the indentation formula, which scored JS/TS 6-8x Go per line.
 - **Function shares use decision points**: `--functions` distributes a file's hotspot by each function's cyclomatic minus its base path, so per-function scores sum to the file's score.
@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **CI gate always failed**: with max-normalized scores the top file scores 1.0, so `--fail-above`/`--fail-risk` on the max score failed every repository; the gate now counts files reaching the threshold.
 - **Unknown `--format`/`--sort`/`--complexity`/`--churn`/`--fail-risk` values reported `git.not_installed` (exit 69)** when git was absent or the target was not a repository: enum flags are now validated before git or the filesystem is touched, so the usage error names the flag (exit 1). This also un-broke the Nix sandbox build.
 - **Panic on bodyless Go function declarations** (assembly-implemented functions have no AST body).
 - **`select` with only a `default` case no longer adds phantom complexity**, consistent with `switch`'s `default` handling.
