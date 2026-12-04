@@ -14,10 +14,11 @@ A `flake.nix` provides reproducible builds. Raw `go` commands also work.
 ```bash
 GOEXPERIMENT=jsonv2 go build ./...    # build (must pass — LSP caches lie, builds don't)
 GOEXPERIMENT=jsonv2 go test ./...     # run tests (all pass)
-go test ./... -race -gcflags=all=-l   # race tests (needs -l due to Go 1.26.5 linker bug)
+go test ./... -race -gcflags=all=-l   # race tests (-l works around a toolchain bug seen on 1.26.5; workaround kept)
 GOEXPERIMENT=jsonv2 go vet ./...      # vet (passes clean)
 golangci-lint run ./...               # lint (.golangci.yml config present, 0 issues)
 gofumpt -w .                          # format
+scripts/measure-fleet.sh <binary> [count] [repos-dir] # fleet scale measurement
 GOEXPERIMENT=jsonv2 go run ./cmd/go-hotspot  # run locally
 go install ./cmd/go-hotspot           # install binary
 goreleaser release --snapshot --clean # test release build locally
@@ -34,7 +35,7 @@ nix run .#vet      # go vet ./...
 nix develop        # dev shell with go, golangci-lint, gofumpt, goreleaser
 ```
 
-Go 1.26.5. Module: `github.com/larsartmann/go-hotspot`.
+Go 1.27 (go.mod: `go 1.27`). Module: `github.com/larsartmann/go-hotspot`.
 
 ## Architecture — linear pipeline
 
@@ -47,8 +48,8 @@ git.Collect  →  complexity.Analyze (per file)  →  hotspot.Score  →  hotspo
 | Package                  | Responsibility                                                                                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `cmd/go-hotspot/main.go` | Flag parsing, filter logic, pipeline orchestration. 23 tests (including integration tests with real git repos).                                              |
-| `internal/git`           | Runs `git log --numstat`, parses into `FileChurn` + coupling data. Context-cancelable.                                                                       |
-| `internal/complexity`    | SLOC, indentation, and go/ast cyclomatic complexity.                                                                                                         |
+| `internal/git`           | Runs `git -c core.quotePath=false log --numstat --no-merges -M ...` with LC_ALL=C, parses into `FileChurn` + coupling data. Context-cancelable.              |
+| `internal/complexity`    | SLOC, indentation, and cyclomatic complexity (Go: true go/ast; other languages: keyword-based McCabe estimate).                                                |
 | `internal/hotspot`       | Normalization-based scoring (`Score`) + temporal coupling (`Coupling`) + actionable insights (`Insights`).                                                   |
 | `internal/report`        | Output rendering: table, markdown, csv, json, dot, mermaid, d2. Graph formats (DOT/Mermaid/D2) use go-output for coupling visualization. Golden-file tested. |
 | `internal/errors`        | Domain-specific typed errors built on `go-error-family`. BSD exit codes + What/Why/Fix/WayOut message templates.                                             |
@@ -61,16 +62,24 @@ for usage patterns that work within the module.
 
 ### Git parsing uses a custom `@@@` commit delimiter
 
-`collector.go` runs `git log --numstat --pretty=tformat:@@@%H|%aI|%an`. The `@@@`
-prefix (const `commitPrefix`) marks commit boundaries in the numstat stream.
-Never change this without updating both the format string and the parser.
+`collector.go` runs
+`git -c core.quotePath=false log --numstat --no-merges -M --pretty=tformat:@@@%H|%aI|%aN|%s`
+with `LC_ALL=C`. The `@@@` prefix (const `commitPrefix`) marks commit boundaries
+in the numstat stream. `%aN` is the mailmap-resolved author name (one person
+under two names counts once), the subject rides along as a fourth
+`|`-separated field (split with `SplitN(..., 4)`, so pipes inside subjects
+survive), and `core.quotePath=false` keeps non-ASCII paths readable (paths git
+still quotes are unquoted by `unquotePath`). Never change this without
+updating both the format string and the parser.
 
 ### Coupling has a mega-commit guard
 
 `maxCouplingFiles = 30` (collector.go): commits touching more than 30 files are
-excluded from the `CommitsWith` coupling map entirely — mass renames and
-formatting sweeps would otherwise create noise. Churn stats are still counted;
-only coupling is skipped.
+excluded from coupling entirely (mass renames and formatting sweeps would
+otherwise create noise): they add no `CommitsWith` entries and do not
+increment `FileChurn.CouplingRevs`, so the degree's numerator and denominator
+come from the same revision set. Churn stats are still counted; only coupling
+is skipped.
 
 ### Cyclomatic total math
 
@@ -78,27 +87,56 @@ File-level cyclomatic starts at 1, then `total += cyc - 1` per function (each
 function contributes its decision points, not its base). A file with one
 `if`-free function has cyclomatic = 1.
 
-### Non-Go cyclomatic is estimated, not measured
+### Non-Go cyclomatic is a keyword-based McCabe estimate, not indentation
 
-Only Go gets true McCabe via `go/ast`. All other languages fall back to
-`indentation/tabWidth + 1`. This is intentional (CodeScene-style), not a TODO.
+Only Go gets true McCabe via `go/ast` (bodyless FuncDecls, e.g. assembly
+implementations, are skipped; a `select`'s bare `default` case adds nothing,
+matching `switch`). Every other language gets `estimateCyclomatic`: 1 plus
+per-language decision-point keywords/operators on non-comment lines
+(`decisionPointRe`, C-family default for unknown languages). Comments are
+detected language-aware via `lineCommentPrefix` (Python `#`, Lua `--`, ...)
+with `/* */` block tracking for the slash-comment family. This replaced the
+old `indentation/4 + 1` formula, which put JS/TS at 6-8x Go's complexity per
+line. The separate indentation metric still exists (`--complexity
+indentation`, `tabWidth = 4`); it just no longer feeds cyclomatic.
 
 ### `tabWidth = 4`
 
 Tabs are counted as 4 spaces for indentation complexity. This is hardcoded.
 
-### Hotspot score is always in [0, 1]
+### Score scale: max-normalized product in [0, 1]
 
-`normalizedProduct` divides each dimension by its project-wide sum, then
-multiplies. Division-by-zero (empty/all-zero project) returns 0. `RiskBand`
-classifies as a **percentage of the max score** in the result set, not absolute
-thresholds — so "critical" is relative to the worst file, not a fixed number.
+`normalizedProduct` computes `hotspot = (cx/maxCx) × (ch/maxCh)`. The maxima
+are taken over files that have BOTH complexity > 0 and churn > 0, so a
+branch-free bundle or a pure rename (zero churn) cannot squash the scale;
+division by zero (empty/all-zero project) returns 0. Scores stay in [0, 1]
+but are NOT sum-normalized anymore: the scale does not shrink as files are
+added, which keeps `--fail-above`/`--fail-risk` meaningful across project
+sizes. The ranking is identical to the old sum-normalized ranking.
+
+The churn trend factor was removed: recency is applied exactly once, by the
+churn metric (`--recency` half-life). `trend_factor` remains in the JSON as a
+constant 1 so schema-1 consumers keep decoding; drop it when `schema_version`
+goes to 2.
+
+`RiskBand` classifies as a **percentage of the max score** in the result set
+(critical at 66%, high at 33%, medium at 10%, low below) — relative bands
+with no "stable" label and no trend cap. By contrast, the `--fail-risk`
+constants (`failRiskCritical` 0.66, `failRiskHigh` 0.33, `failRiskMedium`
+0.10, `failRiskLow` 0.03) are ABSOLUTE on the max-normalized scale and must
+stay in sync with README's `--fail-risk` row.
 
 ### Coupling formula (code-maat)
 
-`degree = sharedCommits / ceil(avg(CommitsA, CommitsB)) × 100`. Defaults: min 5
-shared commits, min 30% degree. Pairs are canonicalized via `orderedPair` so
-(A,B) and (B,A) dedupe.
+`degree = sharedCommits / avg(revsA, revsB) × 100` with the true mean (no
+ceil; code-maat applies `math/ceil` only to its displayed average-revs
+column). The revs are `FileChurn.CouplingRevs`: commits with at most
+`maxCouplingFiles` (30) files, the same set the shared counts come from.
+A pair is reported when shared commits reach `MinSharedCommits` (default 5),
+each file has at least `MinRevs` revisions (default 5, flag
+`--coupling-min-revs`), and the degree reaches `MinDegree` (default 30%).
+`CommitsWith` stores each pair once, under the lexicographically smaller
+path, so the `Coupling` loop reads every pair in one direction only.
 
 ### Generated/test file filtering lives in `main.go`, not the packages
 
