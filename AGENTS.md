@@ -148,14 +148,26 @@ DO NOT EDIT` header). `vendor/` is always excluded. The internal packages are
 filter-agnostic — filtering happens by deleting from `history.Files` before
 scoring.
 
-### Target directory: the process chdirs before analysis
+### Repository root: the process chdirs before analysis
 
 The first positional argument is the repository to analyze; `enterTarget`
-validates it and `os.Chdir`s into it BEFORE `git.Collect`, so everything
-downstream (git, complexity reads, report paths) stays relative to the target.
-A relative `--output` is resolved to an absolute path first so the report lands
-where the user invoked the tool. Extra positional args and missing/non-directory
-targets exit 1 (`CLIUsage`).
+validates it, `git.Root` resolves its working-tree toplevel (`git rev-parse
+--show-toplevel`), and the process chdirs into that ROOT before `git.Collect`,
+so everything downstream (git, complexity reads, report paths) stays relative
+to the root. Running from a subdirectory therefore analyzes the whole
+repository, exactly like a run from the root (the old behavior returned an
+empty report and blamed files that "no longer exist on disk"). `--paths`
+prefixes are root-relative too. A relative `--output` is resolved to an
+absolute path first so the report lands where the user invoked the tool.
+Extra positional args and missing/non-directory targets exit 1 (`CLIUsage`).
+
+### Pipeline order: list filters run before scoring and coupling
+
+`pruneHistory` applies `--min-commits` and `--author` to `history.Files`
+BEFORE `hotspot.Score` and `hotspot.Coupling`, so the hotspot table and the
+coupling table describe the same file set and scores are normalized over
+exactly the reported files. An analysis window with no surviving commits
+returns the typed `GitNoCommits` error instead of an empty report.
 
 ### Insights are set-relative, with a distributional minimum
 
@@ -197,10 +209,11 @@ functions' alias sets — when adding an alias, update both.
 
 ## Known issues
 
-- **Go 1.26.5 race detector linker bug**: `go test -race` panics with
-  `inlined function cmp.Compare[go.shape.int64] missing func info`. The `cmp.Compare`
-  comes from the stdlib (not our code). Workaround: add `-gcflags=all=-l` to disable
-  inlining during race builds. This is a Go toolchain bug, not a code issue.
+- **Race-detector linker bug (historical, toolchain 1.26.5)**: `go test -race`
+  panicked with `inlined function cmp.Compare[go.shape.int64] missing func info`
+  (the `cmp.Compare` comes from the stdlib, not our code). The `-gcflags=all=-l`
+  workaround (disable inlining during race builds) is kept; it is a Go toolchain
+  bug, not a code issue.
 - **Lint passes clean** — `golangci-lint run ./...` reports 0 issues. The
   `.golangci.yml` profile is intentionally strict. New code must maintain this.
   (During the v0.3.0 work the two long-standing gocognit warnings on
@@ -222,8 +235,10 @@ functions' alias sets — when adding an alias, update both.
   (`failRiskCritical`, `failRiskHigh`, etc.) — no magic numbers in flag parsers.
 - **`--functions N` triggers a separate `report.RenderFunctions` call** after
   `report.Render`. Both respect the `--format` flag (table, markdown, csv, json).
-  Function results use `hotspot.FunctionResult` + `hotspot.RankFunctions()`, which
-  approximates per-function hotspot as `file_hotspot * (func_cyc / file_cyc)`.
+  Function results use `hotspot.FunctionResult` + `hotspot.RankFunctions()`,
+  which splits the file's hotspot by each function's decision points
+  (`func_cyc - 1` over the file's total decision points; a file without any
+  splits it equally).
 - **`--format dot`, `--format mermaid`, and `--format d2` render ONLY the coupling graph** (no hotspot
   table, no header). These formats use go-output's `Graph` type + `graph.WriteDOT` /
   `graph.WriteMermaid` dispatchers. Empty coupling pairs produce no output. The DOT
