@@ -6,15 +6,15 @@ tags plus the CHANGELOG repair). Earlier state is in
 
 ## Summary
 
-| Area                                      | State                                                                                      |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------ |
-| GitHub Release notes v0.5.0               | Replaced. Curated notes, upgrade section first.                                            |
-| GitHub Release notes v0.4.0, v0.3.0       | Replaced. Curated notes.                                                                   |
-| GitHub Releases v0.1.0, v0.2.0            | Created from scratch (they did not exist). Notes only, no binaries.                        |
-| "Latest" badge                            | Broken by the create, restored to v0.5.0.                                                  |
-| CHANGELOG structure                       | Repaired: 0.2.0 section restored, compare links for every version. Uncommitted.           |
-| GoReleaser `changelog.use: github`        | Not changed. Next tag will overwrite curated notes with daemon-commit noise again.        |
-| overview push, `schema_version: 2`        | Not started. Waiting on answers from the previous report.                                  |
+| Area                                | State                                                                              |
+| ----------------------------------- | ---------------------------------------------------------------------------------- |
+| GitHub Release notes v0.5.0         | Replaced. Curated notes, upgrade section first.                                    |
+| GitHub Release notes v0.4.0, v0.3.0 | Replaced. Curated notes.                                                           |
+| GitHub Releases v0.1.0, v0.2.0      | Created from scratch (they did not exist). Notes only, no binaries.                |
+| "Latest" badge                      | Broken by the create, restored to v0.5.0.                                          |
+| CHANGELOG structure                 | Repaired: 0.2.0 section restored, compare links for every version. Uncommitted.    |
+| GoReleaser `changelog.use: github`  | Not changed. Next tag will overwrite curated notes with daemon-commit noise again. |
+| overview push, `schema_version: 2`  | Not started. Waiting on answers from the previous report.                          |
 
 ## a) Fully done
 
@@ -69,15 +69,15 @@ tags plus the CHANGELOG repair). Earlier state is in
 
 ## e) What we should improve
 
-| Problem                                                        | Fix                                                                                     |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Problem                                                        | Fix                                                                                       |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | GoReleaser notes are built from daemon commits                 | Set `changelog.use: git` with strict filters, or drop auto notes and write them by hand   |
 | `.goreleaser.yml` filters `^chore:` but the filter never fired | The `use: github` path ignores local filters; verify after switching                      |
-| Release order                                                  | Write notes from the CHANGELOG section before pushing the tag, not after                 |
-| CHANGELOG style drift                                          | 0.1.0 and 0.2.0 are commit-hash logs; 0.3.0 onward are prose. Pick prose.                |
-| CHANGELOG accuracy                                             | 0.5.0 header says 2026-12-03, tag is 2026-12-04; 0.3.0 says 09-14, tag is 09-15          |
+| Release order                                                  | Write notes from the CHANGELOG section before pushing the tag, not after                  |
+| CHANGELOG style drift                                          | 0.1.0 and 0.2.0 are commit-hash logs; 0.3.0 onward are prose. Pick prose.                 |
+| CHANGELOG accuracy                                             | 0.5.0 header says 2026-12-03, tag is 2026-12-04; 0.3.0 says 09-14, tag is 09-15           |
 | v0.x releases marked stable                                    | go-release skill says `--prerelease` for v0.x; none are. Flipping all leaves no "Latest". |
-| Overview has no binary pin                                     | It execs whatever `go-hotspot` is on PATH; only `schema_version` guards the shape        |
+| Overview has no binary pin                                     | It execs whatever `go-hotspot` is on PATH; only `schema_version` guards the shape         |
 | Subagent rate-limit deaths                                     | 3 of 5 died on the zai 5-hour limit; nothing recorded in AGENTS.md yet                    |
 
 ## f) Next tasks
